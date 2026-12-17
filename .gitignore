@@ -1,0 +1,11 @@
+/target
+*.log
+
+# Hasil build dan runtime (ratusan MB)
+/dist
+/runtime
+/Installer/Output
+
+# Data lokal dan berkas yang bukan bagian proyek
+/bottles
+*.zip
