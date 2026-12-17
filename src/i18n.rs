@@ -5,10 +5,13 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[cfg(windows)]
 use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 
 /// Nilai pengaturan untuk "ikuti bahasa tampilan Windows".
 pub const AUTO: &str = "auto";
+/// Bahasa pada pemasangan baru.
+pub const DEFAULT: &str = "en";
 
 pub struct Language {
     pub code: &'static str,
@@ -84,6 +87,7 @@ fn match_tag(tag: &str) -> Option<usize> {
 }
 
 /// Bahasa tampilan Windows, menurut urutan pilihan pengguna.
+#[cfg(windows)]
 fn system_tags() -> Vec<String> {
     let mut count = 0;
     let mut length;
@@ -103,6 +107,11 @@ fn system_tags() -> Vec<String> {
         .collect()
 }
 
+#[cfg(target_os = "linux")]
+fn system_tags() -> Vec<String> {
+    ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|name| std::env::var(name).ok()).collect()
+}
+
 /// Menerapkan pilihan bahasa dari pengaturan: kode bahasa atau [`AUTO`].
 pub fn set(choice: &str) {
     let index = index_of(choice)
@@ -119,6 +128,35 @@ pub fn current_code() -> &'static str {
 
 /// Teks untuk `key` dalam bahasa yang sedang dipakai.
 pub fn t(key: &'static str) -> &'static str {
+    #[cfg(target_os = "linux")]
+    if matches!(key, "language.auto" | "downloads.windows_default" | "passwords.hint") {
+        return linux_text(key);
+    }
+    lookup(key)
+}
+
+/// Teks yang menyebut Windows disesuaikan untuk Linux.
+#[cfg(target_os = "linux")]
+fn linux_text(key: &'static str) -> &'static str {
+    use std::sync::Mutex;
+    static CACHE: Mutex<Vec<(&str, &str)>> = Mutex::new(Vec::new());
+    let original = lookup(key);
+    let mut cache = CACHE.lock().unwrap();
+    if let Some(&(_, text)) = cache.iter().find(|(from, _)| *from == original) {
+        return text;
+    }
+    let text = if key == "passwords.hint" {
+        original.replace(" Windows", "")
+    } else {
+        original.replace("Windows", "Linux")
+    };
+    // Paling banyak tiga teks per bahasa, jadi aman disimpan selamanya.
+    let text: &'static str = text.leak();
+    cache.push((original, text));
+    text
+}
+
+fn lookup(key: &'static str) -> &'static str {
     TABLES[CURRENT.load(Ordering::Relaxed)]
         .get(key)
         .or_else(|| TABLES[index_of(FALLBACK)?].get(key))

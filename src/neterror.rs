@@ -5,7 +5,9 @@ use egui::{Button, Color32, FontId, Pos2, Rect, TextureHandle, Ui, pos2, vec2};
 use url::Url;
 use crate::filter::Block;
 use crate::i18n::{t, tf};
+#[cfg(windows)]
 use windows_sys::Win32::NetworkManagement::IpHelper::GetNetworkConnectivityHint;
+#[cfg(windows)]
 use windows_sys::Win32::Networking::WinSock::{
     NL_NETWORK_CONNECTIVITY_HINT, NetworkConnectivityLevelHintConstrainedInternetAccess,
     NetworkConnectivityLevelHintLocalAccess, NetworkConnectivityLevelHintNone,
@@ -24,6 +26,7 @@ pub enum Connectivity {
     Online,
 }
 
+#[cfg(windows)]
 pub fn connectivity() -> Connectivity {
     let mut hint = NL_NETWORK_CONNECTIVITY_HINT::default();
     // SAFETY: `hint` adalah struct keluaran yang valid.
@@ -33,6 +36,45 @@ pub fn connectivity() -> Connectivity {
     from_level(hint.ConnectivityLevel)
 }
 
+#[cfg(target_os = "linux")]
+pub fn connectivity() -> Connectivity {
+    let read = |path| std::fs::read_to_string(path).unwrap_or_default();
+    if has_default_route(&read("/proc/net/route"), &read("/proc/net/ipv6_route")) {
+        Connectivity::Online
+    } else {
+        Connectivity::Offline
+    }
+}
+
+/// Ada jalur bawaan (IPv4 atau IPv6) yang bukan antarmuka loopback.
+#[cfg(target_os = "linux")]
+fn has_default_route(ipv4: &str, ipv6: &str) -> bool {
+    let v4 = ipv4.lines().skip(1).any(|line| {
+        let mut fields = line.split_whitespace();
+        fields.next().is_some_and(|name| name != "lo") && fields.next() == Some("00000000")
+    });
+    let v6 = ipv6.lines().any(|line| {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        fields.len() == 10 && fields[0].bytes().all(|b| b == b'0') && fields[1] == "00" && fields[9] != "lo"
+    });
+    v4 || v6
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod linux_tests {
+    #[test]
+    fn jalur_bawaan_dikenali() {
+        let header = "Iface\tDestination\tGateway\n";
+        assert!(super::has_default_route(&format!("{header}eth0\t00000000\t0102A8C0\n"), ""));
+        assert!(!super::has_default_route(&format!("{header}eth0\t0002A8C0\t00000000\n"), ""));
+        let zero = "0".repeat(32);
+        let v6 = |name: &str| format!("{zero} 00 {zero} 00 {zero} 00000400 00000000 00000000 00000003 {name}");
+        assert!(super::has_default_route("", &v6("wlan0")));
+        assert!(!super::has_default_route("", &v6("lo")));
+    }
+}
+
+#[cfg(windows)]
 #[allow(non_upper_case_globals)]
 fn from_level(level: i32) -> Connectivity {
     match level {
@@ -148,7 +190,7 @@ pub fn show(ui: &mut Ui, area: Rect, icon: &TextureHandle, error: &LoadError) ->
     clicked
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

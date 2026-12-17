@@ -41,7 +41,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{GW_CHILD, GW_HWNDNEXT, GetWind
 
 use crate::settings::Performance;
 
-pub type BrowserId = i32;
+pub use crate::engine_types::*;
+use crate::adstubs::{COSMETIC_CSS, COSMETIC_LOADER, COSMETIC_URL, Kind, stub_for};
 
 /// Latar bawaan halaman web: putih, seperti browser lain. Situs yang tidak memberi warna
 /// latar sendiri, atau memakai lapisan semi-transparan di atas body yang transparan,
@@ -49,105 +50,6 @@ pub type BrowserId = i32;
 /// jadi tidak terpengaruh.
 fn background() -> COREWEBVIEW2_COLOR {
     COREWEBVIEW2_COLOR { A: 255, R: 255, G: 255, B: 255 }
-}
-
-/// Keadaan halaman sebuah tab, diperbarui oleh callback WebView2.
-#[derive(Clone, Debug, Default)]
-pub struct Page {
-    pub url: String,
-    pub title: String,
-    pub loading: bool,
-    pub can_back: bool,
-    pub can_forward: bool,
-    /// Sedang memutar suara; tab seperti ini tidak boleh ditidurkan.
-    pub audible: bool,
-}
-
-/// Perintah dari pintasan keyboard yang ditekan saat halaman web sedang fokus.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Shortcut {
-    Back,
-    Forward,
-    Reload,
-    HardReload,
-    Home,
-    NewTab,
-    CloseTab,
-    NextTab,
-    PrevTab,
-    FocusAddress,
-    ToggleBookmark,
-    Downloads,
-    History,
-    Settings,
-    Bookmarks,
-    ZoomIn,
-    ZoomOut,
-    ZoomReset,
-    DevTools,
-    Print,
-    ReopenTab,
-    /// Bar "cari di halaman" milik aplikasi.
-    Find,
-    /// "Inspect" dari menu klik kanan: buka DevTools yang menempel (tidak menutupnya).
-    Inspect,
-}
-
-pub enum DownloadEvent {
-    Begin { id: u32, url: String, path: PathBuf },
-    Progress { id: u32, received: i64, total: i64 },
-    Done(u32),
-    Cancelled(u32),
-    Failed(u32),
-}
-
-pub enum Event {
-    /// Browser baru yang dibuat halaman (pop-up, `window.open`) beserta id pembukanya.
-    Created(BrowserId, Browser),
-    /// Halaman web meminta ditutup (`window.close()`); tab-nya perlu ditutup aplikasi.
-    CloseRequested(BrowserId),
-    Changed(BrowserId),
-    LoadStarted(BrowserId, String),
-    Finished(BrowserId),
-    /// `url`, lalu pesan teknis tentang penyebabnya.
-    Failed(BrowserId, String, String),
-    Shortcut(BrowserId, Shortcut),
-    Fullscreen(BrowserId, bool),
-    Focused(BrowserId),
-    Download(DownloadEvent),
-    /// Navigasi dibatalkan oleh penyaring (`url`, alasan).
-    Blocked(BrowserId, String, crate::filter::Block),
-    /// Navigasi dibatalkan dan diganti alamat lain (SafeSearch).
-    Redirect(BrowserId, String),
-    /// Id target DevTools Protocol sebuah tab (`None` bila gagal), untuk DevTools yang menempel.
-    DevToolsTarget(BrowserId, Option<String>),
-}
-
-impl Event {
-    /// Tab asal event, untuk diteruskan ke jendela yang memilikinya.
-    pub fn source(&self) -> Option<BrowserId> {
-        match self {
-            Event::Created(id, _)
-            | Event::CloseRequested(id)
-            | Event::Changed(id)
-            | Event::LoadStarted(id, _)
-            | Event::Finished(id)
-            | Event::Failed(id, _, _)
-            | Event::Shortcut(id, _)
-            | Event::Fullscreen(id, _)
-            | Event::Focused(id)
-            | Event::Blocked(id, _, _)
-            | Event::Redirect(id, _)
-            | Event::DevToolsTarget(id, _) => Some(*id),
-            Event::Download(_) => None,
-        }
-    }
-}
-
-/// Isyarat ke event loop aplikasi.
-pub enum Signal {
-    /// Ada event baru di antrean.
-    Events,
 }
 
 static WAKER: OnceLock<Box<dyn Fn(Signal) + Send + Sync>> = OnceLock::new();
@@ -634,10 +536,6 @@ pub fn child_count(parent: isize) -> usize {
 
 // ---------------------------------------------------------------- keyboard
 
-const SHIFT: u32 = 1 << 1;
-const CONTROL: u32 = 1 << 2;
-const ALT: u32 = 1 << 3;
-
 fn modifiers() -> u32 {
     // SAFETY: `GetKeyState` aman dipanggil kapan saja.
     let down = |key| unsafe { GetKeyState(i32::from(key)) } < 0;
@@ -647,46 +545,6 @@ fn modifiers() -> u32 {
 }
 
 /// Pintasan yang berlaku saat halaman web sedang fokus (kode tombol Windows).
-fn shortcut(code: i32, modifiers: u32) -> Option<Shortcut> {
-    let ctrl = modifiers & CONTROL != 0;
-    let shift = modifiers & SHIFT != 0;
-    let alt = modifiers & ALT != 0;
-    // Ctrl+Alt adalah AltGr di banyak tata letak keyboard.
-    if ctrl && alt {
-        return None;
-    }
-    let letter = |c: char| code == c as i32;
-    Some(match code {
-        0x74 if ctrl => Shortcut::HardReload, // F5
-        0x74 => Shortcut::Reload,
-        0x7B => Shortcut::DevTools, // F12
-        0x25 if alt => Shortcut::Back,
-        0x27 if alt => Shortcut::Forward,
-        0x24 if alt => Shortcut::Home,
-        0x09 if ctrl && shift => Shortcut::PrevTab,
-        0x09 if ctrl => Shortcut::NextTab,
-        0xBB | 0x6B if ctrl => Shortcut::ZoomIn, // = dan numpad +
-        0xBD | 0x6D if ctrl => Shortcut::ZoomOut,
-        0x30 | 0x60 if ctrl => Shortcut::ZoomReset,
-        0xBC if ctrl => Shortcut::Settings, // koma
-        _ if !ctrl => return None,
-        _ if letter('T') && shift => Shortcut::ReopenTab,
-        _ if letter('I') && shift => Shortcut::DevTools,
-        _ if letter('O') && shift => Shortcut::Bookmarks,
-        _ if letter('T') => Shortcut::NewTab,
-        _ if letter('W') => Shortcut::CloseTab,
-        _ if letter('L') => Shortcut::FocusAddress,
-        _ if letter('R') => Shortcut::Reload,
-        _ if letter('D') => Shortcut::ToggleBookmark,
-        _ if letter('J') => Shortcut::Downloads,
-        _ if letter('H') => Shortcut::History,
-        _ if letter('P') => Shortcut::Print,
-        // Runtime lama tanpa API pencarian tetap memakai bar bawaannya.
-        _ if letter('F') && FIND_SUPPORTED.load(std::sync::atomic::Ordering::Relaxed) => Shortcut::Find,
-        _ => return None,
-    })
-}
-
 // ---------------------------------------------------------------- pembuatan
 
 /// Membuat tab baru. Mengembalikan segera; WebView2-nya siap sedikit kemudian.
@@ -746,77 +604,6 @@ fn begin_controller(
 }
 
 /// Memasang WebView2 yang baru jadi: pengaturan, event, dan perintah yang tertunda.
-/// Alamat palsu yang dijawab aplikasi sendiri: CSS penyembunyi iklan, atau kosong bila
-/// pemblokir mati. Dimuat lewat skrip kecil di setiap dokumen, jadi saklar pemblokir
-/// berlaku seketika tanpa memasang ulang skrip.
-const COSMETIC_URL: &str = "https://mini-adblock.invalid/cosmetic.css";
-
-/// Dipasang di setiap dokumen: memuat CSS di atas segera setelah elemen `<html>` ada.
-const COSMETIC_LOADER: &str = "(function(){try{\
-var add=function(){var h=document.head||document.documentElement;if(!h)return false;\
-var l=document.createElement('link');l.rel='stylesheet';l.href='https://mini-adblock.invalid/cosmetic.css';\
-h.appendChild(l);return true};\
-if(!add()){var o=new MutationObserver(function(){if(add())o.disconnect()});\
-o.observe(document,{childList:true,subtree:true})}}catch(e){}})();";
-
-/// Kotak iklan khas jaringan iklan. Sengaja tidak memakai nama kelas generik seperti
-/// `.ad` atau `.banner`, supaya konten biasa tidak ikut tersembunyi. `ins.adsbygoogle`
-/// juga sengaja dibiarkan: tingginya sering dipakai situs sebagai umpan pendeteksi.
-const COSMETIC_CSS: &str = "amp-ad,amp-embed,\
-[id^='google_ads_iframe'],[id^='google_ads_'],[id^='div-gpt-ad'],iframe[id^='aswift_'],\
-iframe[src*='doubleclick.net'],iframe[src*='googlesyndication.com'],iframe[src*='adservice.google'],\
-[id^='taboola-'],.trc_rbox_container,.OUTBRAIN,[data-widget-id^='AR_'],\
-[id^='mgid_'],[id^='yandex_rtb_']{display:none!important}";
-
-/// Skrip pengganti yang tidak memicu pendeteksi pemblokir: objek iklan tetap ada dan
-/// semua panggilannya tidak melakukan apa-apa.
-const STUB_ADSENSE: &[u8] = b"(window.adsbygoogle=window.adsbygoogle||[]).loaded=true;window.adsbygoogle.push=function(){};";
-const STUB_GPT: &[u8] = b"(function(){var w=window,g=w.googletag=w.googletag||{};var q=g.cmd||[];\
-var n=function(){return c};var c=new Proxy(n,{get:function(t,p){return (typeof p==='symbol'||p==='then')?undefined:c},apply:function(){return c}});\
-g.apiReady=true;g.pubadsReady=true;g.cmd={push:function(f){try{typeof f==='function'&&f()}catch(e){}return 1},length:0};\
-['defineSlot','defineOutOfPageSlot','pubads','companionAds','content','sizeMapping','enableServices','display','destroySlots','refresh','setTargeting'].forEach(function(k){g[k]=n});\
-if(Array.isArray(q))q.forEach(function(f){try{typeof f==='function'&&f()}catch(e){}})})();";
-const STUB_ANALYTICS: &[u8] = b"window.GoogleAnalyticsObject='ga';window.ga=window.ga||function(){};window.ga.loaded=true;";
-const STUB_DATALAYER: &[u8] = b"window.dataLayer=window.dataLayer||[];window.gtag=window.gtag||function(){};";
-/// GIF transparan 1x1.
-const PIXEL: &[u8] = &[
-    0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff,
-    0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02,
-    0x02, 0x44, 0x01, 0x00, 0x3b,
-];
-
-/// Jawaban yang tampak normal untuk permintaan iklan: kode 200 dengan isi kosong yang
-/// sah menurut jenisnya, bukan galat 403 yang mudah dikenali situs.
-fn stub_for(uri: &str, context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> (i32, &'static str, &'static [u8]) {
-    let (host, path) = url::Url::parse(uri)
-        .map(|url| (url.host_str().unwrap_or_default().to_lowercase(), url.path().to_lowercase()))
-        .unwrap_or_default();
-    if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT {
-        let body: &[u8] = if path.ends_with("adsbygoogle.js") {
-            STUB_ADSENSE
-        } else if path.ends_with("/gpt.js") {
-            STUB_GPT
-        } else if path.ends_with("analytics.js") && host.contains("google-analytics") {
-            STUB_ANALYTICS
-        } else if path.contains("/gtag/js") || path.ends_with("/gtm.js") {
-            STUB_DATALAYER
-        } else {
-            b"/* */"
-        };
-        return (200, "application/javascript", body);
-    }
-    if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE {
-        return (200, "image/gif", PIXEL);
-    }
-    if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET {
-        return (200, "text/css", b"/* */");
-    }
-    if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING || context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_CSP_VIOLATION_REPORT {
-        return (204, "text/plain", b"");
-    }
-    (200, "text/plain", b"")
-}
-
 /// Menjawab permintaan dengan isi tetap. Mengembalikan `true` bila jawaban terpasang.
 ///
 /// # Safety
@@ -883,7 +670,14 @@ fn block_ad_request(
         if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT || !crate::filter::is_ad_request(&uri) {
             return;
         }
-        let (status, content_type, body) = stub_for(&uri, context);
+        let kind = match context {
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => Kind::Script,
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => Kind::Image,
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => Kind::Stylesheet,
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_CSP_VIOLATION_REPORT => Kind::Ping,
+            _ => Kind::Other,
+        };
+        let (status, content_type, body) = stub_for(&uri, kind);
         respond(webview, args, status, content_type, body);
     }
 }
@@ -1121,7 +915,7 @@ fn setup(
                 || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
             // Popup situs tidak meneruskan pintasan ke jendela utama.
             if pressed && !crate::dialog::is_popup(id) {
-                if let Some(shortcut) = shortcut(key as i32, modifiers()) {
+                if let Some(shortcut) = shortcut(key as i32, modifiers(), FIND_SUPPORTED.load(Ordering::Relaxed)) {
                     let _ = args.SetHandled(true);
                     push(Event::Shortcut(id, shortcut));
                 }
@@ -1498,7 +1292,7 @@ fn on_download_starting(browser: BrowserId, args: Option<ICoreWebView2DownloadSt
             .unwrap_or_default();
         let folder = STATE.with(|state| state.borrow().download_dir.clone());
         let _ = std::fs::create_dir_all(&folder);
-        let path = unique_path(&folder, &crate::downloads::safe_name(&name));
+        let path = crate::downloads::unique_path(&folder, &crate::downloads::safe_name(&name));
         let _ = args.SetResultFilePath(&HSTRING::from(path.to_string_lossy().as_ref()));
         // Tanpa dialog unduhan bawaan Edge: antarmukanya milik aplikasi.
         let _ = args.SetHandled(true);
@@ -1572,26 +1366,6 @@ pub fn cancel_download(id: u32) {
         // SAFETY: operasi unduhan milik thread UI ini.
         unsafe { let _ = operation.Cancel(); }
     }
-}
-
-/// Membuat berkas tanpa menimpa yang sudah ada: `nama (1).zip`, dst.
-fn unique_path(folder: &Path, name: &str) -> PathBuf {
-    let (stem, extension) = match name.rsplit_once('.') {
-        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
-        _ => (name, String::new()),
-    };
-    for number in 0..1000 {
-        let candidate = if number == 0 {
-            name.to_owned()
-        } else {
-            format!("{stem} ({number}){extension}")
-        };
-        let path = folder.join(&candidate);
-        if !path.exists() && !folder.join(format!("{candidate}.crdownload")).exists() {
-            return path;
-        }
-    }
-    folder.join(name)
 }
 
 /// Mengunduh `url`: dimuat lewat tab yang ada; alamat yang berupa berkas unduhan tidak

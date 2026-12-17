@@ -11,7 +11,9 @@ use std::net::Ipv4Addr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use url::{Host, Url};
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::{HWND, LocalFree};
+#[cfg(windows)]
 use windows_sys::Win32::Security::Cryptography::{
     CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
 };
@@ -46,32 +48,49 @@ thread_local! {
 
 /// Menjalankan `job` atas isi brankas; berkasnya dibaca saat pertama dibutuhkan.
 pub fn read<R>(job: impl FnOnce(&Vault) -> R) -> R {
-    VAULT.with_borrow_mut(|vault| job(vault.get_or_insert_with(load)))
+    VAULT.with_borrow_mut(|vault| {
+        if vault.is_none() {
+            *vault = load();
+        }
+        match vault {
+            Some(vault) => job(vault),
+            // Brankas sedang tidak bisa dibuka: tampil kosong, dan dicoba lagi nanti.
+            None => job(&Vault::default()),
+        }
+    })
 }
 
 /// Mengubah isi brankas lalu menyimpannya.
 pub fn change(job: impl FnOnce(&mut Vault)) {
     VAULT.with_borrow_mut(|vault| {
-        let vault = vault.get_or_insert_with(load);
-        job(vault);
-        save(vault);
+        if vault.is_none() {
+            *vault = load();
+        }
+        if let Some(vault) = vault {
+            job(vault);
+            save(vault);
+        }
     });
 }
 
-fn load() -> Vault {
+/// `None` bila berkasnya ada tetapi kuncinya sedang tidak bisa diambil; isinya tidak
+/// boleh dianggap kosong, apalagi ditimpa.
+fn load() -> Option<Vault> {
     let Some(path) = crate::settings::data_file(FILE) else {
-        return Vault::default();
+        return Some(Vault::default());
     };
     let Ok(sealed) = std::fs::read(&path) else {
-        return Vault::default();
+        return Some(Vault::default());
     };
+    #[cfg(target_os = "linux")]
+    crate::linux_keyring::key(false)?;
     let vault = unprotect(&sealed).and_then(|plain| serde_json::from_slice(&plain).ok());
-    vault.unwrap_or_else(|| {
+    Some(vault.unwrap_or_else(|| {
         // Tidak bisa dibuka (akun lain atau rusak): sisihkan agar tidak tertimpa.
         eprintln!("{} tidak bisa dibuka", path.display());
         let _ = std::fs::rename(&path, path.with_extension("dat.bak"));
         Vault::default()
-    })
+    }))
 }
 
 fn save(vault: &Vault) {
@@ -93,6 +112,21 @@ fn save(vault: &Vault) {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn crypt(data: &[u8], seal: bool) -> Option<Vec<u8>> {
+    use crate::linux_keyring as keyring;
+    if seal {
+        keyring::seal(&keyring::key(!vault_exists())?, data)
+    } else {
+        keyring::open(&keyring::key(false)?, data)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn vault_exists() -> bool {
+    crate::settings::data_file(FILE).is_some_and(|path| path.exists())
+}
+
 fn protect(data: &[u8]) -> Option<Vec<u8>> {
     crypt(data, true)
 }
@@ -101,6 +135,7 @@ fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
     crypt(data, false)
 }
 
+#[cfg(windows)]
 fn crypt(data: &[u8], seal: bool) -> Option<Vec<u8>> {
     let blob = |bytes: &[u8]| CRYPT_INTEGER_BLOB { cbData: bytes.len() as u32, pbData: bytes.as_ptr().cast_mut() };
     let (input, entropy) = (blob(data), blob(ENTROPY));
@@ -229,19 +264,25 @@ pub fn imitated(url: &Url) -> Option<String> {
 }
 
 /// Formulir masuk terkirim di halaman `source`: tawarkan menyimpannya.
+#[cfg(windows)]
 pub fn captured(owner: HWND, source: &str, payload: &str) {
-    let Some(origin) = Url::parse(source).ok().as_ref().and_then(origin_of) else {
+    let Some((data, answered)) = offer(source, payload) else {
         return;
     };
-    let Ok(value) = serde_json::from_str::<Value>(payload) else {
-        return;
-    };
+    let owner = owner as isize;
+    crate::dialog::later(move || {
+        crate::prompts::message_box(&data, owner as HWND, move |answer| answered(answer.unwrap_or_default()));
+    });
+}
+
+/// Isi dialog tawaran menyimpan dan apa yang dilakukan dengan jawabannya.
+pub fn offer(source: &str, payload: &str) -> Option<(Value, impl FnOnce(Value) + 'static + use<>)> {
+    let origin = Url::parse(source).ok().as_ref().and_then(origin_of)?;
+    let value = serde_json::from_str::<Value>(payload).ok()?;
     let text = |key: &str| value[key].as_str().filter(|text| text.len() <= 512).map(str::to_owned);
-    let (Some(user), Some(password)) = (text("u"), text("p")) else {
-        return;
-    };
+    let (user, password) = (text("u")?, text("p")?);
     if password.is_empty() {
-        return;
+        return None;
     }
     let known = read(|vault| {
         if vault.offer_off || vault.never.contains(&origin) {
@@ -253,9 +294,10 @@ pub fn captured(owner: HWND, source: &str, payload: &str) {
             old => Some(old.is_some()),
         }
     });
-    let Some(update) = known else {
-        return;
-    };
+    let update = known?;
+    // Tanpa layanan rahasia tidak ada tempat aman; jangan menawarkan.
+    #[cfg(target_os = "linux")]
+    crate::linux_keyring::key(!vault_exists())?;
     let host = host_of(&origin);
     let data = json!({
         "title": tf(if update { "passwords.update_title" } else { "passwords.save_title" }, &host),
@@ -266,21 +308,18 @@ pub fn captured(owner: HWND, source: &str, payload: &str) {
         "again": if update { Value::Null } else { json!(t("passwords.never_site")) },
         "safe": false,
     });
-    let owner = owner as isize;
-    crate::dialog::later(move || {
-        crate::prompts::message_box(&data, owner as HWND, move |answer| {
-            let answer = answer.unwrap_or_default();
-            if answer["ok"].as_bool() == Some(true) {
-                change(|vault| {
-                    vault.logins.retain(|l| l.origin != origin || l.user != user);
-                    vault.logins.push(Login { origin, user, password });
-                    vault.logins.sort_by(|a, b| (&a.origin, &a.user).cmp(&(&b.origin, &b.user)));
-                });
-            } else if answer["mute"].as_bool() == Some(true) {
-                change(|vault| vault.never.push(origin));
-            }
-        });
-    });
+    let answered = move |answer: Value| {
+        if answer["ok"].as_bool() == Some(true) {
+            change(|vault| {
+                vault.logins.retain(|l| l.origin != origin || l.user != user);
+                vault.logins.push(Login { origin, user, password });
+                vault.logins.sort_by(|a, b| (&a.origin, &a.user).cmp(&(&b.origin, &b.user)));
+            });
+        } else if answer["mute"].as_bool() == Some(true) {
+            change(|vault| vault.never.push(origin));
+        }
+    };
+    Some((data, answered))
 }
 
 /// Skrip pengisi formulir. Ia memeriksa sendiri asal dokumennya, karena halaman bisa
@@ -318,6 +357,18 @@ addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button,
 if(b&&!(b.form&&b.type!=='submit'))send(b.form||document)},true);\
 addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')send(e.target.form||document)},true)})()";
 
+/// Kaitan formulir untuk Linux: CEF tidak punya `chrome.webview`, jadi pesannya lewat
+/// konsol dengan awalan acak yang dikenali `engine.rs`.
+#[cfg(target_os = "linux")]
+pub fn capture_hook(prefix: &str) -> String {
+    CAPTURE_HOOK
+        .replace("||!window.chrome||!chrome.webview)return;", ")return;")
+        .replace(
+            "const post=chrome.webview.postMessage.bind(chrome.webview);",
+            &format!("if(window['{prefix}'])return;window['{prefix}']=1;const post=console.info.bind(console,'{prefix}');"),
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,6 +383,14 @@ mod tests {
         assert_ne!(origin("https://contoh.com:8443/"), origin("https://contoh.com/"));
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn kaitan_linux_tidak_memakai_webview() {
+        let hook = capture_hook("abc");
+        assert!(!hook.contains("chrome.webview"), "{hook}");
+        assert!(hook.contains("console.info.bind(console,'abc')"));
+    }
+
     #[test]
     fn alamat_tiruan_dikenali() {
         for fake in ["paypa1.com", "paypal.com.masuk.net", "pay-pal.com"] {
@@ -344,6 +403,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(target_os = "linux", ignore = "penyimpanan kata sandi di Linux belum ada")]
     fn tersimpan_terenkripsi_dan_bisa_dibuka_lagi() {
         let plain = b"kata-sandi-rahasia";
         let sealed = protect(plain).expect("DPAPI");

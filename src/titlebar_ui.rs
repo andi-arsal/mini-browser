@@ -187,12 +187,10 @@ pub fn show(
                 pos2(bar.left() + ICON_AREA / 2.0, bar.center().y),
                 vec2(22.0, 22.0),
             );
-            // Logo bisa diklik: membuka menu jendela tanpa "Tab baru".
+            // Logo hanya ikon (tanpa sorotan saat disentuh kursor), tetapi mengkliknya membuka
+            // menu jendela tanpa "Tab baru".
             let logo_area = Rect::from_min_size(bar.min, vec2(ICON_AREA, HEIGHT));
             let logo = ui.interact(logo_area, Id::unique("logo-menu"), Sense::click());
-            if logo.hovered() {
-                painter.rect_filled(icon_rect.expand(4.0), 6.0, crate::theme::current().hover);
-            }
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
             painter.image(icon.id(), icon_rect, uv, Color32::WHITE);
             if logo.clicked() || logo.secondary_clicked() {

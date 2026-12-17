@@ -89,7 +89,7 @@ namespace MiniBrowser.Setup
 		{
 			if (forced == "id") id = true;
 			else if (forced == "en") id = false;
-			else id = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "id";
+			else id = false; // bawaan: bahasa Inggris, sama seperti aplikasinya
 		}
 		public static string T(string indonesian, string english) { return id ? indonesian : english; }
 	}

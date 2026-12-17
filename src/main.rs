@@ -1,17 +1,35 @@
 //! Mini Browser: browser mini dengan mesin Chromium (Microsoft Edge WebView2), ditulis dalam Rust.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod adstubs;
 mod bookmarks;
 mod browser;
+#[cfg_attr(target_os = "linux", path = "linux/chrome.rs")]
 mod chrome;
 mod convert;
 mod downloads;
+#[cfg_attr(target_os = "linux", path = "linux/engine.rs")]
 mod engine;
+mod engine_types;
+#[cfg(target_os = "linux")]
+#[path = "linux/x11.rs"]
+mod linux_x11;
+#[cfg(target_os = "linux")]
+#[path = "linux/keyring.rs"]
+mod linux_keyring;
+#[cfg(target_os = "linux")]
+#[path = "linux/menu.rs"]
+mod linux_menu;
+#[cfg(target_os = "linux")]
+#[path = "linux/prompts.rs"]
+mod linux_prompts;
+#[cfg_attr(target_os = "linux", path = "linux/fileicon.rs")]
 mod fileicon;
 mod filter;
 mod start;
 mod suggest;
 mod theme;
+#[cfg(windows)]
 mod sysmenu;
 mod fonts;
 mod glwin;
@@ -20,11 +38,15 @@ mod i18n;
 mod icon;
 mod globe;
 mod neterror;
+#[cfg(windows)]
 mod dialog;
 mod pages;
+#[cfg(windows)]
 mod printer;
 mod passwords;
+#[cfg(windows)]
 mod printing;
+#[cfg(windows)]
 mod prompts;
 mod profile;
 mod progress;
@@ -44,7 +66,10 @@ use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, KeyEvent, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
+#[cfg(windows)]
 use winit::platform::windows::{WindowAttributesExtWindows, WindowExtWindows};
+#[cfg(target_os = "linux")]
+use winit::platform::x11::{EventLoopBuilderExtX11, WindowAttributesExtX11};
 use winit::window::{Fullscreen, Icon, Theme, Window, WindowId};
 
 use crate::browser::{Browser, Shared};
@@ -88,6 +113,8 @@ struct Running {
     floating: bool,
     /// Pengguna memilih "Keluar": semua jendela ditutup.
     quit: bool,
+    #[cfg(target_os = "linux")]
+    title_bar: Rc<chrome::TitleBar>,
 }
 
 struct App {
@@ -130,10 +157,17 @@ impl App {
         let mut attributes = Window::default_attributes()
             .with_title("Mini Browser")
             .with_theme(Some(Theme::Dark))
-            .with_class_name("MiniBrowser")
             .with_inner_size(LogicalSize::new(1100.0, 750.0))
             // Ditampilkan setelah frame pertama selesai, agar tidak berkedip putih/hitam.
             .with_visible(false);
+        #[cfg(windows)]
+        {
+            attributes = attributes.with_class_name("MiniBrowser");
+        }
+        #[cfg(target_os = "linux")]
+        {
+            attributes = attributes.with_name("mini-browser", "mini-browser");
+        }
         if let Some(position) = position {
             attributes = attributes.with_position(position);
         }
@@ -141,6 +175,7 @@ impl App {
 
         let app_icon = icon::decode(include_bytes!("../icon.png"));
         window.set_window_icon(Some(window_icon(&app_icon, 32)?));
+        #[cfg(windows)]
         window.set_taskbar_icon(Some(window_icon(&app_icon, 256)?));
         // Sebelum konteks GL dibuat, karena ukuran area jendela berubah.
         let title_bar = chrome::install(&window);
@@ -154,6 +189,8 @@ impl App {
         gl.make_current()
             .map_err(|error| format!("Gagal mengaktifkan konteks OpenGL: {error:?}"))?;
 
+        #[cfg(target_os = "linux")]
+        let pointer_bar = title_bar.clone();
         let small_icon = imageops::resize(&app_icon, 64, 64, FilterType::Lanczos3);
         let large_icon = imageops::resize(&app_icon, 256, 256, FilterType::Lanczos3);
         let ui = Ui::new(event_loop, gl.gl.clone(), title_bar, &small_icon, &large_icon);
@@ -178,6 +215,8 @@ impl App {
             torn: None,
             floating: false,
             quit: false,
+            #[cfg(target_os = "linux")]
+            title_bar: pointer_bar,
         })
     }
 
@@ -472,6 +511,8 @@ impl ApplicationHandler<Wake> for App {
 
     /// Aplikasi tidur total kecuali ada event, animasi, atau pemeriksaan berkala.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "linux")]
+        engine::pump();
         self.follow_cursor();
         let now = Instant::now();
         if now >= self.next_sleep_check {
@@ -512,6 +553,9 @@ impl ApplicationHandler<Wake> for App {
         if self.floating.is_some() {
             wake_at = wake_at.min(now + FLOAT_TICK);
         }
+        // CEF dipompa dari sini, jadi event loop tidak boleh tidur lama.
+        #[cfg(target_os = "linux")]
+        let wake_at = wake_at.min(now + Duration::from_millis(10));
         event_loop.set_control_flow(ControlFlow::WaitUntil(wake_at));
     }
 
@@ -531,6 +575,11 @@ impl ApplicationHandler<Wake> for App {
 impl Running {
     /// Mengembalikan `false` jika jendela harus ditutup.
     fn handle_event(&mut self, event: WindowEvent) -> bool {
+        #[cfg(target_os = "linux")]
+        if chrome::handle_event(&self.browser.window, &self.title_bar, &event) {
+            self.browser.window.request_redraw();
+            return true;
+        }
         match &event {
             WindowEvent::CloseRequested => return false,
             WindowEvent::RedrawRequested => {
@@ -731,6 +780,7 @@ fn scratch_folder() -> PathBuf {
 
 /// Memberi tahu pengguna bahwa mesin web tidak bisa dimulai (biasanya karena WebView2
 /// Runtime belum terpasang), karena aplikasi tanpa konsol tidak bisa mencetak apa pun.
+#[cfg(windows)]
 fn report_engine_failure(detail: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     let wide = |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
@@ -743,7 +793,14 @@ fn report_engine_failure(detail: &str) {
     unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR) };
 }
 
+#[cfg(target_os = "linux")]
+fn report_engine_failure(detail: &str) {
+    eprintln!("Mini Browser tidak bisa memulai Chromium: {detail}");
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
+    #[cfg(target_os = "linux")]
+    engine::subprocess();
     let settings = Settings::load();
     filter::apply(&settings);
     i18n::set(&settings.language);
@@ -759,7 +816,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         let _ = std::fs::create_dir_all(&folder);
     }
 
-    let event_loop = EventLoop::<Wake>::with_user_event().build()?;
+    let mut builder = EventLoop::<Wake>::with_user_event();
+    #[cfg(target_os = "linux")]
+    builder.with_x11();
+    let event_loop = builder.build()?;
     let proxy = event_loop.create_proxy();
     engine::set_waker(move |signal| {
         // Gagal hanya jika event loop sudah berhenti.
@@ -772,14 +832,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         persist,
         language: i18n::current_code().into(),
         mode: settings.performance,
+        #[cfg(target_os = "linux")]
+        light: settings.theme == theme::Mode::Light,
     });
     if let Err(error) = started {
         report_engine_failure(&error);
-        return Err(format!("WebView2 gagal dimulai: {error}").into());
+        return Err(format!("Mesin web gagal dimulai: {error}").into());
     }
     let mut app = App {
         shared: Shared::new(settings),
-        argument: std::env::args().nth(1),
+        argument: std::env::args().skip(1).find(|argument| !argument.starts_with('-')),
         proxy: event_loop.create_proxy(),
         next_sleep_check: Instant::now() + SLEEP_CHECK,
         next_network_check: Instant::now(),

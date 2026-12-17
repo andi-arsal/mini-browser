@@ -133,7 +133,7 @@ impl Default for Settings {
             keep_cookies: true,
             show_bookmark_bar: true,
             devtools_left: false,
-            language: crate::i18n::AUTO.into(),
+            language: crate::i18n::DEFAULT.into(),
             last_session: Vec::new(),
             performance: Performance::default(),
             sleep_tabs_minutes: 20,
@@ -149,6 +149,7 @@ impl Default for Settings {
 /// Folder Download bawaan Windows milik pengguna. Memakai API folder khusus,
 /// jadi tetap benar walau folder itu dipindahkan; `USERPROFILE\\Downloads`
 /// hanya cadangan bila API gagal.
+#[cfg(windows)]
 pub fn windows_downloads() -> PathBuf {
     use windows_sys::Win32::System::Com::CoTaskMemFree;
     use windows_sys::Win32::UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath};
@@ -182,9 +183,20 @@ pub fn windows_downloads() -> PathBuf {
     })
 }
 
+#[cfg(target_os = "linux")]
+pub fn windows_downloads() -> PathBuf {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    std::env::var_os("XDG_DOWNLOAD_DIR").map_or_else(|| home.join("Downloads"), PathBuf::from)
+}
+
 pub fn data_file(name: &str) -> Option<PathBuf> {
     static MIGRATED: std::sync::Once = std::sync::Once::new();
+    #[cfg(windows)]
     let base = PathBuf::from(std::env::var_os("APPDATA")?);
+    #[cfg(target_os = "linux")]
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
     let folder = base.join("MiniBrowser");
     // Aplikasi ini dulu bernama Ardev Browser; datanya (pengaturan, cookie, riwayat)
     // dipindahkan sekali ke folder baru agar tidak hilang.

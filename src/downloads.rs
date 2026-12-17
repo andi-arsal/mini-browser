@@ -133,6 +133,26 @@ fn has_extension(path: &Path, list: &[&str]) -> bool {
         .is_some_and(|extension| list.contains(&extension.to_ascii_lowercase().as_str()))
 }
 
+/// Membuat berkas tanpa menimpa yang sudah ada: `nama (1).zip`, dst.
+pub fn unique_path(folder: &Path, name: &str) -> PathBuf {
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
+        _ => (name, String::new()),
+    };
+    for number in 0..1000 {
+        let candidate = if number == 0 {
+            name.to_owned()
+        } else {
+            format!("{stem} ({number}){extension}")
+        };
+        let path = folder.join(&candidate);
+        if !path.exists() && !folder.join(format!("{candidate}.crdownload")).exists() {
+            return path;
+        }
+    }
+    folder.join(name)
+}
+
 /// Nama dari server tidak boleh dipercaya: buang jalur folder dan karakter terlarang.
 pub fn safe_name(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();

@@ -77,15 +77,31 @@ pub fn show(
     );
 
     let field = Rect::from_min_max(pos2(bar.left() + 44.0, bar.top() + 4.0), pos2(bar.right() - 18.0, bar.bottom() - 4.0));
-    let response = ui.put(
-        field,
-        TextEdit::singleline(query)
-            .id(id)
-            .frame(egui::Frame::NONE)
-            .desired_width(field.width())
-            .align(egui::Align2::LEFT_CENTER)
-            .font(egui::FontId::proportional(16.0))
-            .hint_text(tf("start.hint", engine.name())),
-    );
+    // Halaman awal selalu gelap, jadi warna teksnya tidak boleh ikut tema terang.
+    let response = ui
+        .scope(|ui| {
+            *ui.visuals_mut() = egui::Visuals::dark();
+            ui.put(
+                field,
+                TextEdit::singleline(query)
+                    .id(id)
+                    .frame(egui::Frame::NONE)
+                    .desired_width(field.width())
+                    .align(egui::Align2::LEFT_CENTER)
+                    .font(egui::FontId::proportional(16.0))
+                    .text_color(Color32::from_gray(235))
+            )
+        })
+        .inner;
+    // Petunjuk digambar sendiri: warna petunjuk bawaan ikut tema aplikasi dan tak terbaca.
+    if query.is_empty() {
+        painter.text(
+            pos2(field.left() + 4.0, field.center().y),
+            egui::Align2::LEFT_CENTER,
+            tf("start.hint", engine.name()),
+            egui::FontId::proportional(16.0),
+            Color32::from_gray(150),
+        );
+    }
     (response, bar)
 }

@@ -6,6 +6,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use url::Url;
+#[cfg(windows)]
 use windows_sys::Win32::Networking::WinHttp::*;
 
 use crate::convert;
@@ -160,6 +161,7 @@ fn parse_trends(body: &str) -> Vec<String> {
 }
 
 /// Kode negara dari pengaturan wilayah Windows.
+#[cfg(windows)]
 fn country() -> String {
     let mut name = [0u16; 16];
     // SAFETY: panjang buffer diberikan sesuai ukurannya.
@@ -174,8 +176,10 @@ fn country() -> String {
     }
 }
 
+#[cfg(windows)]
 struct Handle(*mut core::ffi::c_void);
 
+#[cfg(windows)]
 impl Drop for Handle {
     fn drop(&mut self) {
         // SAFETY: handle WinHTTP yang sah, ditutup sekali.
@@ -183,11 +187,13 @@ impl Drop for Handle {
     }
 }
 
+#[cfg(windows)]
 fn open(handle: *mut core::ffi::c_void) -> Option<Handle> {
     (!handle.is_null()).then(|| Handle(handle))
 }
 
 /// GET lewat HTTPS dengan proxy Windows, tanpa cookie milik halaman web.
+#[cfg(windows)]
 fn get(host: &str, path: &str) -> Option<String> {
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (agent, verb, host, path) = (wide("MiniBrowser"), wide("GET"), wide(host), wide(path));
@@ -231,6 +237,28 @@ fn get(host: &str, path: &str) -> Option<String> {
         }
         Some(String::from_utf8_lossy(&body).into_owned())
     }
+}
+
+#[cfg(target_os = "linux")]
+fn country() -> String {
+    // "id_ID.UTF-8" -> "ID".
+    std::env::var("LANG")
+        .ok()
+        .and_then(|lang| Some(lang.split_once('_')?.1.chars().take(2).collect::<String>()))
+        .filter(|code| code.len() == 2)
+        .unwrap_or_else(|| "ID".into())
+}
+
+#[cfg(target_os = "linux")]
+fn get(host: &str, path: &str) -> Option<String> {
+    let mut response = ureq::get(format!("https://{host}{path}"))
+        .header("User-Agent", "MiniBrowser")
+        .config()
+        .timeout_global(Some(Duration::from_secs(8)))
+        .build()
+        .call()
+        .ok()?;
+    response.body_mut().with_config().limit(MAX_BODY as u64).read_to_string().ok()
 }
 
 /// URL pencarian untuk sebuah saran; selalu dicari, walau bentuknya mirip domain.

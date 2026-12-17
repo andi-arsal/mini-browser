@@ -13,6 +13,8 @@ fn main() {
     println!("cargo:rerun-if-changed=icon.png");
     println!("cargo:rerun-if-changed=src/icon.rs");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        // libcef.so diletakkan di samping program.
+        println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN");
         return;
     }
 
@@ -32,6 +34,7 @@ fn main() {
         .encode_images(&frames)
         .expect("gagal menulis icon.ico");
 
+    #[cfg(windows)]
     winresource::WindowsResource::new()
         .set_icon(path.to_str().expect("path ikon"))
         .set("ProductName", "Mini Browser")

@@ -9,3 +9,6 @@
 # Data lokal dan berkas yang bukan bagian proyek
 /bottles
 *.zip
+
+# Salinan unduhan untuk situs (diisi website/siapkan.ps1)
+/website/downloads

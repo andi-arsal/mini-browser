@@ -530,7 +530,7 @@ fn downloads(ui: &mut Ui, browser: &Browser, forms: &mut Forms) {
         }
         if ui.button(t("downloads.open_folder")).clicked() {
             let _ = std::fs::create_dir_all(&settings.download_dir);
-            let _ = Command::new("explorer.exe").arg(&settings.download_dir).spawn();
+            let _ = Command::new(OPENER).arg(&settings.download_dir).spawn();
         }
     });
 
@@ -574,6 +574,24 @@ fn downloads(ui: &mut Ui, browser: &Browser, forms: &mut Forms) {
     }
 }
 
+#[cfg(windows)]
+const OPENER: &str = "explorer.exe";
+#[cfg(target_os = "linux")]
+const OPENER: &str = "xdg-open";
+
+/// Membuka folder tempat berkas berada (di Windows berkasnya ikut disorot).
+fn show_in_folder(path: &std::path::Path) {
+    #[cfg(windows)]
+    let argument = {
+        let mut argument = std::ffi::OsString::from("/select,");
+        argument.push(path);
+        argument
+    };
+    #[cfg(target_os = "linux")]
+    let argument = path.parent().unwrap_or(path).as_os_str().to_owned();
+    let _ = Command::new(OPENER).arg(argument).spawn();
+}
+
 /// Satu baris unduhan: nama, kemajuan, dan tombolnya. Dipakai halaman Unduhan dan popup unduhan.
 pub fn download_item(ui: &mut Ui, item: &Download) {
     ui.label(RichText::new(item.name()).color(crate::theme::current().text));
@@ -595,12 +613,10 @@ pub fn download_item(ui: &mut Ui, item: &Download) {
             ui.horizontal(|ui| {
                 ui.label(tf("downloads.done", &size(received)));
                 if item.can_open() && ui.button(t("action.open")).clicked() {
-                    let _ = Command::new("explorer.exe").arg(item.path()).spawn();
+                    let _ = Command::new(OPENER).arg(item.path()).spawn();
                 }
                 if ui.button(t("downloads.show_in_folder")).clicked() {
-                    let mut argument = std::ffi::OsString::from("/select,");
-                    argument.push(item.path());
-                    let _ = Command::new("explorer.exe").arg(argument).spawn();
+                    show_in_folder(&item.path());
                 }
             });
         },

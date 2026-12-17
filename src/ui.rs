@@ -322,14 +322,15 @@ impl Ui {
                             progress::shape(output.response.rect, radius, base, frame),
                         );
 
+                        cursor_to_end(ui.ctx(), address_id, dropdown, address);
                         if output.response.changed() {
                             dropdown.reopen();
                         } else if output.response.clicked() && address.is_empty() {
                             // Kolom kosong diklik: tampilkan yang sedang tren.
-                            dropdown.open = true;
+                            dropdown.reopen();
                         }
                         let engine = browser.settings.borrow().search_engine;
-                        if let Some(url) = show_rows(ui, &output.response, output.response.rect, &rows, dropdown, address, engine) {
+                        if let Some(url) = show_rows(ui, &output.response, output.response.rect, &rows, dropdown, engine) {
                             actions.push(Action::Load(url));
                         }
                         if std::mem::take(focus_address) {
@@ -394,12 +395,13 @@ impl Ui {
                         let engine = browser.settings.borrow().search_engine;
                         let rows = prepare_rows(ui, browser, start_dropdown, start_query);
                         let (field, bar) = crate::start::show(ui, rect, logo, engine, start_query);
+                        cursor_to_end(ui.ctx(), field.id, start_dropdown, start_query);
                         if field.changed() {
                             start_dropdown.reopen();
                         } else if field.clicked() && start_query.is_empty() {
-                            start_dropdown.open = true;
+                            start_dropdown.reopen();
                         }
-                        let picked = show_rows(ui, &field, bar, &rows, start_dropdown, start_query, engine);
+                        let picked = show_rows(ui, &field, bar, &rows, start_dropdown, engine);
                         let submitted = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
                         let url = picked.or_else(|| {
                             if !submitted {
@@ -425,6 +427,19 @@ impl Ui {
 
             if let (true, Some(anchor)) = (*downloads_open && !fullscreen, download_anchor) {
                 downloads_popup(ui.ctx(), browser, anchor, downloads_open, file_icons, &mut actions);
+            }
+
+            #[cfg(target_os = "linux")]
+            if crate::linux_menu::draw(ui.ctx(), &browser.window, *page_focused, &mut actions) {
+                *page_focused = false;
+                browser.blur_page();
+            }
+
+            #[cfg(target_os = "linux")]
+            if crate::linux_prompts::draw(ui.ctx(), browser.hwnd(), *content_rect) {
+                // Keyboard pindah dari halaman ke dialog.
+                *page_focused = false;
+                browser.blur_page();
             }
         });
         crate::globe::apply_cursor(&browser.window);
@@ -714,17 +729,25 @@ struct Dropdown {
     open: bool,
     /// Baris yang disorot dengan tombol panah.
     selected: Option<usize>,
+    /// Ketikan asli, disimpan selagi isi kolom diganti oleh baris yang disorot.
+    typed: Option<String>,
+    /// Jumlah baris yang muat ditampilkan; panah tidak melewatinya.
+    visible: usize,
+    /// Isi kolom baru diganti: kursor perlu dipindah ke ujungnya.
+    move_cursor: bool,
 }
 
 impl Dropdown {
     fn reopen(&mut self) {
         self.open = true;
         self.selected = None;
+        self.typed = None;
     }
 
     fn close(&mut self) {
         self.open = false;
         self.selected = None;
+        self.typed = None;
     }
 }
 
@@ -745,27 +768,54 @@ struct Suggestion {
     kind: Kind,
 }
 
-/// Menyusun baris sebelum kolom digambar, sekaligus mengambil tombol panah darinya.
-fn prepare_rows(ui: &mut egui::Ui, browser: &Browser, dropdown: &mut Dropdown, query: &str) -> Vec<Suggestion> {
+/// Menyusun baris sebelum kolom digambar, sekaligus mengambil tombol panah darinya. Baris
+/// yang disorot langsung tertulis di kolom; daftarnya tetap disusun dari ketikan asli.
+fn prepare_rows(ui: &mut egui::Ui, browser: &Browser, dropdown: &mut Dropdown, query: &mut String) -> Vec<Suggestion> {
     if !dropdown.open {
         return Vec::new();
     }
-    let (rows, waiting) = suggestions(browser, query);
+    let (rows, waiting) = suggestions(browser, dropdown.typed.as_deref().unwrap_or(query));
     if waiting {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
     }
-    if !rows.is_empty() {
-        ui.input_mut(|input| {
-            let last = rows.len() - 1;
-            if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
-                dropdown.selected = Some(dropdown.selected.map_or(0, |s| (s + 1).min(last)));
-            }
-            if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
-                dropdown.selected = dropdown.selected.and_then(|s| s.checked_sub(1));
-            }
-        });
+    if rows.is_empty() {
+        return rows;
+    }
+    let last = rows.len().min(dropdown.visible.max(3)) - 1;
+    // Baris pertama yang berupa ketikan itu sendiri dilewati pada tekanan pertama.
+    let first = usize::from(rows[0].kind == Kind::Typed).min(last);
+    let before = dropdown.selected;
+    ui.input_mut(|input| {
+        if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+            dropdown.selected = Some(dropdown.selected.map_or(first, |s| (s + 1).min(last)));
+        }
+        if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+            dropdown.selected = dropdown.selected.and_then(|s| s.checked_sub(1));
+        }
+    });
+    if dropdown.selected != before {
+        let typed = dropdown.typed.get_or_insert_with(|| query.clone());
+        *query = match dropdown.selected.and_then(|i| rows.get(i)) {
+            Some(row) if row.kind == Kind::History => row.url.clone(),
+            Some(row) if row.kind != Kind::Typed => row.title.clone(),
+            _ => typed.clone(),
+        };
+        dropdown.move_cursor = true;
     }
     rows
+}
+
+/// Menaruh kursor di ujung teks setelah panah mengganti isi kolom.
+fn cursor_to_end(context: &egui::Context, field: Id, dropdown: &mut Dropdown, text: &str) {
+    if !std::mem::take(&mut dropdown.move_cursor) {
+        return;
+    }
+    if let Some(mut state) = egui::text_edit::TextEditState::load(context, field) {
+        let end = egui::text::CCursor::new(text.chars().count());
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+        state.store(context, field);
+        context.request_repaint();
+    }
 }
 
 /// Menampilkan daftar di bawah `anchor`; mengembalikan alamat bila sebuah baris diklik.
@@ -775,7 +825,6 @@ fn show_rows(
     anchor: Rect,
     rows: &[Suggestion],
     dropdown: &mut Dropdown,
-    query: &str,
     engine: crate::settings::SearchEngine,
 ) -> Option<Url> {
     if rows.is_empty() || !dropdown.open {
@@ -786,12 +835,13 @@ fn show_rows(
     // Hanya sebanyak yang muat, agar daftar tidak bergeser ke atas menutupi kolomnya.
     let room = ui.ctx().content_rect().bottom() - anchor.bottom() - 16.0;
     let fits = ((room / 35.0) as usize).max(3).min(rows.len());
+    dropdown.visible = fits;
     match suggestions_popup(ui.ctx(), anchor, &rows[..fits], dropdown.selected) {
         Pick::Row(index) => {
             dropdown.close();
             match Url::parse(&rows[index].url) {
                 Ok(url) => Some(url),
-                Err(_) => convert::parse_address(query, engine),
+                Err(_) => convert::parse_address(&rows[index].title, engine),
             }
         }
         Pick::Close => {

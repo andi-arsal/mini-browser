@@ -5,8 +5,15 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use url::Url;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::HWND;
+#[cfg(windows)]
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+#[cfg(target_os = "linux")]
+#[path = "linux/window.rs"]
+mod window;
+#[cfg(target_os = "linux")]
+pub use window::cursor_position;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 
@@ -204,6 +211,8 @@ impl Browser {
     pub fn new(window: Window, shared: Rc<Shared>) -> Rc<Self> {
         let hwnd = match window.window_handle().map(|handle| handle.as_raw()) {
             Ok(RawWindowHandle::Win32(handle)) => handle.hwnd.get(),
+            Ok(RawWindowHandle::Xlib(handle)) => handle.window as isize,
+            Ok(RawWindowHandle::Xcb(handle)) => handle.window.get() as isize,
             _ => 0,
         };
         // Perkiraan awal sebelum toolbar pertama digambar; tata letak sebenarnya menyusul.
@@ -389,6 +398,7 @@ impl Browser {
 
     /// Apakah titik layar ini berada di strip tab jendela ini, dan tidak tertutup jendela
     /// lain selain `skip` (jendela yang sedang diseret). Mengembalikan posisi sisip tabnya.
+    #[cfg(windows)]
     pub fn drop_position(&self, screen: (i32, i32), skip: &Browser) -> Option<usize> {
         use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
         let mut point = windows_sys::Win32::Foundation::POINT { x: screen.0, y: screen.1 };
@@ -408,6 +418,7 @@ impl Browser {
     }
 
     /// Menyembunyikan jendela dari layar tanpa mengubah fokus maupun tangkapan mouse.
+    #[cfg(windows)]
     pub fn set_cloaked(&self, cloaked: bool) {
         use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
         let value = i32::from(cloaked);
@@ -419,6 +430,7 @@ impl Browser {
 
     /// Menampilkan jendela di atas yang lain tanpa mengambil fokus (`true`), atau
     /// mengembalikannya menjadi jendela biasa.
+    #[cfg(windows)]
     pub fn set_floating(&self, floating: bool) {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
             HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
@@ -564,6 +576,7 @@ impl Browser {
     }
 
     /// Posisi kursor relatif terhadap area jendela ini (piksel fisik).
+    #[cfg(windows)]
     pub fn cursor_in_window(&self) -> (i32, i32) {
         use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
         use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
@@ -577,6 +590,7 @@ impl Browser {
     }
 
     /// Apakah tombol utama mouse masih ditahan.
+    #[cfg(windows)]
     pub fn mouse_held(&self) -> bool {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
         use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
@@ -588,6 +602,7 @@ impl Browser {
     }
 
     /// Membuka menu jendela di bawah logo, setelah frame ini selesai.
+    #[cfg(windows)]
     pub fn open_window_menu(&self) {
         use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
         // SAFETY: `hwnd` milik jendela aplikasi ini.
@@ -716,6 +731,7 @@ impl Browser {
 
     /// Dialog pilih folder bawaan Windows (modal di jendela utama). `start`
     /// adalah folder yang terpilih saat dialog dibuka; `None` bila dibatalkan.
+    #[cfg(windows)]
     pub fn choose_folder(&self, title: &str, start: &std::path::Path) -> Option<std::path::PathBuf> {
         use windows_sys::Win32::System::Com::CoTaskMemFree;
         use windows_sys::Win32::UI::Shell::{
@@ -911,6 +927,7 @@ impl Browser {
     }
 
     /// Mengembalikan fokus keyboard ke jendela utama (toolbar).
+    #[cfg(windows)]
     pub fn blur_page(&self) {
         // SAFETY: `hwnd` adalah jendela utama yang masih hidup.
         unsafe { SetFocus(self.hwnd as HWND) };
@@ -1113,6 +1130,7 @@ impl std::ops::Deref for Browser {
 }
 
 /// Posisi kursor di layar.
+#[cfg(windows)]
 pub fn cursor_position() -> (i32, i32) {
     let mut point = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
     // SAFETY: `point` keluaran yang valid.
@@ -1122,6 +1140,7 @@ pub fn cursor_position() -> (i32, i32) {
 
 /// Jendela teratas di titik layar ini, dengan mengabaikan `skip` dan jendela yang tidak
 /// terlihat.
+#[cfg(windows)]
 fn window_at(point: windows_sys::Win32::Foundation::POINT, skip: HWND) -> HWND {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};

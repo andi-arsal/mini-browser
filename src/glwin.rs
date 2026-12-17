@@ -28,8 +28,11 @@ impl GlWindow {
         let raw_display = window.display_handle()?.as_raw();
         let raw_window = window.window_handle()?.as_raw();
         // SAFETY: handle berasal dari jendela yang masih hidup selama GlWindow dipakai.
-        let display =
-            unsafe { Display::new(raw_display, DisplayApiPreference::Wgl(Some(raw_window)))? };
+        #[cfg(windows)]
+        let preference = DisplayApiPreference::Wgl(Some(raw_window));
+        #[cfg(target_os = "linux")]
+        let preference = DisplayApiPreference::Egl;
+        let display = unsafe { Display::new(raw_display, preference)? };
 
         let template = ConfigTemplateBuilder::new()
             .compatible_with_native_window(raw_window)

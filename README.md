@@ -80,7 +80,7 @@ Halaman **Pengaturan** (terbuka di tab sendiri) berisi halaman beranda, apa yang
 saat dijalankan, isi tab baru, mesin pencari, zoom bawaan, kinerja, unduhan, riwayat,
 dan penghapusan cookie serta cache. Data tersimpan di `%APPDATA%\MiniBrowser`.
 
-**Bahasa antarmuka:** mengikuti bahasa Windows atau dipilih di Pengaturan → Tampilan.
+**Bahasa antarmuka:** bawaannya bahasa Inggris; bahasa lain, atau mengikuti bahasa Windows, dipilih di Pengaturan → Tampilan.
 19 bahasa (folder `lang/`; Bugis dan Makassar baru berisi sebagian kecil kalimat, sisanya masih berbahasa Indonesia); terjemahannya **belum diperiksa penutur asli**. Teks
 pengaturan kinerja baru hanya diterjemahkan untuk Indonesia dan Melayu; bahasa lain
 masih berbahasa Inggris. Teks Keamanan diterjemahkan untuk Indonesia, Inggris, Melayu,

@@ -1,6 +1,7 @@
 //! Folder profil Chromium, tempat cookie dan data situs disimpan antar sesi.
 
 use std::fs::{self, File};
+#[cfg(windows)]
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
@@ -18,14 +19,7 @@ impl Profile {
     pub fn acquire() -> Option<Self> {
         let lock_path = settings::data_file("profile.lock")?;
         fs::create_dir_all(lock_path.parent()?).ok()?;
-        let lock = File::options()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            // Tanpa berbagi: proses lain tidak bisa membukanya selama kita memegangnya.
-            .share_mode(0)
-            .open(&lock_path)
-            .ok()?;
+        let lock = lock_file(&lock_path)?;
         Some(Profile {
             folder: settings::data_file("chromium-profile")?,
             _lock: lock,
@@ -46,4 +40,23 @@ impl Profile {
             }
         }
     }
+}
+
+#[cfg(windows)]
+fn lock_file(path: &std::path::Path) -> Option<File> {
+    File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        // Tanpa berbagi: proses lain tidak bisa membukanya selama kita memegangnya.
+        .share_mode(0)
+        .open(path)
+        .ok()
+}
+
+#[cfg(target_os = "linux")]
+fn lock_file(path: &std::path::Path) -> Option<File> {
+    let file = File::options().write(true).create(true).truncate(false).open(path).ok()?;
+    file.try_lock().ok()?;
+    Some(file)
 }

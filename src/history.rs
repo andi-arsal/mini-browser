@@ -1,7 +1,9 @@
 //! Riwayat halaman yang pernah dibuka.
 
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::SYSTEMTIME;
+#[cfg(windows)]
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 
 use crate::settings;
@@ -53,6 +55,7 @@ impl History {
     }
 }
 
+#[cfg(windows)]
 fn now() -> String {
     let mut time = SYSTEMTIME::default();
     // SAFETY: `time` adalah struct keluaran yang valid.
@@ -60,5 +63,20 @@ fn now() -> String {
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}",
         time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn now() -> String {
+    // SAFETY: `localtime_r` mengisi struct milik kita sendiri.
+    let time = unsafe {
+        let seconds = libc::time(std::ptr::null_mut());
+        let mut time: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&seconds, &mut time);
+        time
+    };
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        time.tm_year + 1900, time.tm_mon + 1, time.tm_mday, time.tm_hour, time.tm_min
     )
 }
