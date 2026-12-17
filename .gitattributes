@@ -1,0 +1,2 @@
+# Skrip shell harus berakhiran LF, juga di checkout Windows.
+*.sh text eol=lf
