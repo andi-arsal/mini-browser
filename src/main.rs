@@ -26,6 +26,7 @@ mod linux_prompts;
 #[cfg_attr(target_os = "linux", path = "linux/fileicon.rs")]
 mod fileicon;
 mod filter;
+mod favicon;
 mod speedpage;
 mod speedtest;
 mod start;

@@ -23,7 +23,7 @@ use webview2_com::{
     ExecuteScriptCompletedHandler, FindStartCompletedHandler,
     CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
     DocumentTitleChangedEventHandler, DownloadStartingEventHandler,
-    FocusChangedEventHandler, HistoryChangedEventHandler,
+    FaviconChangedEventHandler, FocusChangedEventHandler, GetFaviconCompletedHandler, HistoryChangedEventHandler,
     IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler,
     NavigationStartingEventHandler, NewWindowRequestedEventHandler, SourceChangedEventHandler,
     StateChangedEventHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
@@ -636,6 +636,27 @@ unsafe fn respond(
     }
 }
 
+/// Membaca seluruh isi aliran COM; gambar ikon yang lebih besar dari 512 KB dibuang.
+fn read_stream(stream: &windows::Win32::System::Com::IStream) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut buffer = [0u8; 16 * 1024];
+    loop {
+        let mut read = 0u32;
+        // SAFETY: `buffer` dan `read` hidup selama pemanggilan dan ukurannya sesuai.
+        let result = unsafe { stream.Read(buffer.as_mut_ptr().cast(), buffer.len() as u32, Some(&mut read)) };
+        if result.is_err() {
+            return None;
+        }
+        if read == 0 {
+            return Some(bytes);
+        }
+        bytes.extend_from_slice(&buffer[..read as usize]);
+        if bytes.len() > 512 * 1024 {
+            return None;
+        }
+    }
+}
+
 /// Pemblokir iklan: permintaan ke server iklan dijawab dengan isi kosong yang sah, dan
 /// seluruh permintaan membawa sinyal Global Privacy Control saat pemblokir aktif.
 fn block_ad_request(
@@ -897,6 +918,33 @@ fn setup(
             Ok(())
         }));
         let _ = webview.add_DocumentTitleChanged(&handler, &mut token);
+
+        let handler = FaviconChangedEventHandler::create(Box::new(move |sender, _| {
+            if let Some(webview) = sender.and_then(|webview| webview.cast::<ICoreWebView2_15>().ok()) {
+                let mut raw = PWSTR::null();
+                if webview.FaviconUri(&mut raw).is_ok() {
+                    let url = take_pwstr(raw);
+                    // Gambarnya diminta sebagai PNG; WebView2 sendiri yang mengurus SVG, WebP, dan lainnya.
+                    if !url.is_empty() {
+                        let key = url.clone();
+                        let done = GetFaviconCompletedHandler::create(Box::new(move |error, stream| {
+                            if error.is_ok() {
+                                if let Some(bytes) = stream.as_ref().and_then(read_stream) {
+                                    crate::favicon::provide(&key, &bytes);
+                                }
+                            }
+                            Ok(())
+                        }));
+                        let _ = webview.GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, &done);
+                    }
+                    with_page(id, |page| page.favicon = url);
+                }
+            }
+            Ok(())
+        }));
+        if let Ok(webview) = webview.cast::<ICoreWebView2_15>() {
+            let _ = webview.add_FaviconChanged(&handler, &mut token);
+        }
 
         let handler = NavigationStartingEventHandler::create(Box::new(move |_, args| {
             if let Some(args) = args {

@@ -87,6 +87,14 @@ impl Tab {
         Some(title).filter(|title| !title.is_empty())
     }
 
+    /// Alamat ikon situs; kosong bila tab sedang tidur atau halamannya tidak punya.
+    pub fn page_favicon(&self) -> String {
+        match &*self.asleep.borrow() {
+            Some(_) => String::new(),
+            None => self.page().favicon,
+        }
+    }
+
     pub fn can_go_back(&self) -> bool {
         self.page().can_back
     }
@@ -688,6 +696,14 @@ impl Browser {
             return Some(error.title().into());
         }
         tab.page_title()
+    }
+
+    /// Alamat ikon situs untuk tab; kosong untuk halaman internal dan halaman galat.
+    pub fn tab_favicon(&self, tab: &Tab) -> String {
+        if tab.section.get().is_some() || tab.error.borrow().is_some() {
+            return String::new();
+        }
+        tab.page_favicon()
     }
 
     /// Alamat semua tab yang berisi halaman web, untuk dibuka lagi nanti.

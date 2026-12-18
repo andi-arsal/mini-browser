@@ -353,6 +353,12 @@ wrap_display_handler! {
             with_page(browser.identifier(), |page| page.title = title);
         }
 
+        fn on_favicon_urlchange(&self, browser: Option<&mut cef::Browser>, icon_urls: Option<&mut CefStringList>) {
+            let Some(browser) = browser else { return };
+            let url = icon_urls.and_then(|list| list.clone().into_iter().next()).unwrap_or_default();
+            with_page(browser.identifier(), |page| page.favicon = url);
+        }
+
         fn on_address_change(&self, browser: Option<&mut cef::Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
             let (Some(browser), Some(frame)) = (browser, frame) else { return };
             if frame.is_main() != 0 {

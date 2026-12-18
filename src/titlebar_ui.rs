@@ -26,6 +26,8 @@ const CAPTION_WIDTH: f32 = 46.0;
 const NEW_TAB_WIDTH: f32 = 36.0;
 /// Ruang kosong yang disisakan untuk menggeser jendela.
 const DRAG_RESERVE: f32 = 48.0;
+/// Sisi ikon situs di tab.
+const FAVICON: f32 = 16.0;
 /// Lama animasi buka dan tutup tab (detik).
 const TAB_ANIMATION: f32 = 0.18;
 
@@ -209,6 +211,14 @@ pub fn show(
                     (Rc::as_ptr(tab) as usize, title)
                 })
                 .collect();
+            // Ikon situs tiap tab; tanpa ikon (atau belum selesai diunduh) dipakai ikon Mini Browser.
+            let favicons: HashMap<usize, TextureHandle> = tabs
+                .iter()
+                .filter_map(|tab| {
+                    let url = browser.tab_favicon(tab);
+                    crate::favicon::get(ui.ctx(), &url).map(|texture| (Rc::as_ptr(tab) as usize, texture))
+                })
+                .collect();
             let mut after_tabs = tabs_left;
             let mut full_width = TAB_MAX_WIDTH;
             SLOTS.with_borrow_mut(|all| {
@@ -253,9 +263,13 @@ pub fn show(
                 for (_, rect, place, slot, weight) in shapes {
                     match place {
                         Some(index) => {
-                            tab(ui, rect, (index, slot.key), &slot.title, index == browser.active_index(), actions);
+                            let favicon = favicons.get(&slot.key).unwrap_or(icon);
+                            tab(ui, rect, (index, slot.key), &slot.title, favicon, index == browser.active_index(), actions);
                         },
-                        None => tab_shape(&painter.with_clip_rect(rect), rect, &slot.title, false, false, weight >= 0.4),
+                        None => {
+                            let favicon = favicons.get(&slot.key).unwrap_or(icon);
+                            tab_shape(&painter.with_clip_rect(rect), rect, &slot.title, favicon, false, false, weight >= 0.4);
+                        },
                     }
                 }
                 if moving {
@@ -447,6 +461,7 @@ fn tab(
     rect: Rect,
     (index, key): (usize, usize),
     title: &str,
+    favicon: &TextureHandle,
     selected: bool,
     actions: &mut Vec<Action>,
 ) {
@@ -470,7 +485,7 @@ fn tab(
 
     let painter = ui.painter().with_clip_rect(rect);
     let hovered = response.hovered() || close_hovered;
-    tab_shape(&painter, rect, title, selected, hovered, closable);
+    tab_shape(&painter, rect, title, favicon, selected, hovered, closable);
 
     if let Some(close) = close {
         let color = if close_hovered {
@@ -577,7 +592,7 @@ fn drop_marker(painter: &egui::Painter, bar: Rect, x: f32) {
     painter.circle_filled(pos2(x, top), 4.0, color);
 }
 
-fn tab_shape(painter: &egui::Painter, rect: Rect, title: &str, selected: bool, hovered: bool, closable: bool) {
+fn tab_shape(painter: &egui::Painter, rect: Rect, title: &str, favicon: &TextureHandle, selected: bool, hovered: bool, closable: bool) {
     let fill = if selected {
         crate::theme::current().surface
     } else if hovered {
@@ -596,13 +611,21 @@ fn tab_shape(painter: &egui::Painter, rect: Rect, title: &str, selected: bool, h
         painter.rect_stroke(rect, corners, Stroke::new(1.0_f32, crate::theme::current().border), StrokeKind::Inside);
     }
 
-    let text_width = rect.width() - 16.0 - if closable { 22.0 } else { 0.0 };
+    // Ikon situs di kiri judul; tab yang terlalu sempit hanya menampilkan judulnya.
+    let show_icon = rect.width() >= 44.0;
+    let icon_room = if show_icon { FAVICON + 7.0 } else { 0.0 };
+    if show_icon {
+        let spot = Rect::from_min_size(pos2(rect.left() + 11.0, rect.center().y - FAVICON / 2.0), vec2(FAVICON, FAVICON));
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        painter.image(favicon.id(), spot, uv, Color32::WHITE);
+    }
+    let text_width = rect.width() - 16.0 - icon_room - if closable { 22.0 } else { 0.0 };
     if text_width > 8.0 {
         let color = if selected { crate::theme::current().text } else { crate::theme::current().subtext };
         let mut job = LayoutJob::simple_singleline(title.to_owned(), FontId::proportional(13.0), color);
         job.wrap = TextWrapping::truncate_at_width(text_width);
         let galley = painter.layout_job(job);
-        let position = pos2(rect.left() + 11.0, rect.center().y - galley.size().y / 2.0);
+        let position = pos2(rect.left() + 11.0 + icon_room, rect.center().y - galley.size().y / 2.0);
         painter.galley(position, galley, color);
     }
 }

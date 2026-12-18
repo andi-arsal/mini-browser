@@ -11,6 +11,8 @@ pub type BrowserId = i32;
 pub struct Page {
     pub url: String,
     pub title: String,
+    /// Alamat ikon situs (favicon); kosong bila halaman tidak punya.
+    pub favicon: String,
     pub loading: bool,
     pub can_back: bool,
     pub can_forward: bool,

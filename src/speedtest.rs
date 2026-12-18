@@ -274,7 +274,7 @@ fn transfer(run: u64, server: &Server, direction: Direction) -> Option<f32> {
 
 /// HTTPS dengan proxy Windows. Satu `Connection` memakai ulang sambungannya.
 #[cfg(windows)]
-mod http {
+pub(crate) mod http {
     use windows_sys::Win32::Networking::WinHttp::*;
 
     const CHUNK: usize = 64 * 1024;
@@ -425,7 +425,7 @@ mod http {
 }
 
 #[cfg(target_os = "linux")]
-mod http {
+pub(crate) mod http {
     use std::io::Read;
     use std::time::Duration;
 
@@ -491,6 +491,11 @@ mod http {
 
         pub fn text(&mut self, path: &str) -> Option<String> {
             self.get(path)?.body_mut().with_config().limit(512 * 1024).read_to_string().ok()
+        }
+
+        /// Isi mentah, ditolak bila lebih besar dari `limit` byte.
+        pub fn bytes(&mut self, path: &str, limit: usize) -> Option<Vec<u8>> {
+            self.get(path)?.body_mut().with_config().limit(limit as u64).read_to_vec().ok()
         }
     }
 }
