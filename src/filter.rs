@@ -28,6 +28,8 @@ pub enum Block {
     Adult,
     Blocklist,
     NotAllowed,
+    /// Terdaftar sebagai situs phishing.
+    Threat,
 }
 
 /// Keputusan untuk navigasi halaman utama.
@@ -43,6 +45,7 @@ pub enum Decision {
 struct Policy {
     ad_block: bool,
     adult_filter: bool,
+    threats: bool,
     mode: SiteMode,
     blocked: Vec<String>,
     allowed: Vec<String>,
@@ -55,11 +58,24 @@ pub fn apply(settings: &Settings) {
     let policy = Policy {
         ad_block: settings.ad_block,
         adult_filter: settings.adult_filter,
+        threats: settings.safe_browsing,
         mode: settings.site_mode,
         blocked: settings.blocked_sites.iter().filter_map(|s| normalize(s)).collect(),
         allowed: settings.allowed_sites.iter().filter_map(|s| normalize(s)).collect(),
     };
+    if policy.threats {
+        crate::threat::start();
+    }
     *POLICY.write().unwrap_or_else(|e| e.into_inner()) = Some(policy);
+}
+
+/// Apakah pemeriksaan situs berbahaya sedang menyala.
+pub fn threat_check_enabled() -> bool {
+    POLICY
+        .read()
+        .ok()
+        .and_then(|p| p.as_ref().map(|p| p.threats))
+        .unwrap_or(false)
 }
 
 pub fn ad_block_enabled() -> bool {
@@ -158,6 +174,11 @@ pub fn check_navigation(url: &str) -> Decision {
         return Decision::Allow;
     }
     let matches_any = |list: &[String]| list.iter().any(|domain| in_domain(&host, domain));
+    // Situs yang diizinkan secara eksplisit tidak diperiksa; sisanya dicocokkan dengan daftar lokal.
+    let trusted = policy.mode == SiteMode::Allowlist && matches_any(&policy.allowed);
+    if policy.threats && !trusted && crate::threat::listed(&host) && !crate::threat::allowed(&host) {
+        return Decision::Block(Block::Threat);
+    }
     match policy.mode {
         SiteMode::Blocklist if matches_any(&policy.blocked) => return Decision::Block(Block::Blocklist),
         SiteMode::Allowlist => {

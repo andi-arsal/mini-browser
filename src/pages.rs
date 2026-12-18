@@ -356,6 +356,10 @@ fn security(ui: &mut Ui, browser: &Browser, forms: &mut Forms) {
     ui.checkbox(&mut settings.adult_filter, t("security.adult.enable"));
     ui.label(RichText::new(t("security.adult.hint")).color(Color32::GRAY));
 
+    heading(ui, t("security.threat.title"));
+    ui.checkbox(&mut settings.safe_browsing, t("shield.toggle"));
+    ui.label(RichText::new(t("security.threat.hint")).color(Color32::GRAY));
+
     heading(ui, t("security.sites.title"));
     ui.radio_value(&mut settings.site_mode, SiteMode::All, t("security.sites.all"));
     ui.radio_value(&mut settings.site_mode, SiteMode::Blocklist, t("security.sites.block"));

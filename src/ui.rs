@@ -250,6 +250,8 @@ impl Ui {
                         actions.push(Action::Home);
                     }
 
+                    shield_button(ui, browser);
+
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         // Susunan kanan-ke-kiri: yang pertama ada di pojok kanan.
                         speedtest_button(ui, &mut actions);
@@ -392,7 +394,13 @@ impl Ui {
                     let failed = tab.as_ref().and_then(|tab| browser.load_error(tab));
                     if let Some(error) = failed {
                         if neterror::show(ui, rect, logo, &error) {
-                            actions.push(Action::Reload);
+                            if error.block == Some(crate::filter::Block::Threat) {
+                                // Pilihan pengguna, berlaku selama aplikasi berjalan.
+                                crate::threat::allow(error.url.host_str().unwrap_or_default());
+                                actions.push(Action::Load(error.url.clone()));
+                            } else {
+                                actions.push(Action::Reload);
+                            }
                         }
                         return;
                     }
@@ -1090,6 +1098,122 @@ fn devtools_header(ui: &mut egui::Ui, browser: &Browser, actions: &mut Vec<Actio
 }
 
 /// Tombol Speedtest di pojok kanan atas: ikon meter kecepatan yang digambar sendiri.
+/// Keadaan keamanan halaman yang sedang dibuka, untuk warna dan isi panel perisai.
+#[derive(Clone, Copy, PartialEq)]
+enum Safety {
+    /// Halaman internal Mini Browser.
+    Internal,
+    Secure,
+    /// Tanpa enkripsi (HTTP).
+    Insecure,
+    /// Terdaftar sebagai situs phishing (diblokir, atau dibuka atas pilihan pengguna).
+    Threat,
+}
+
+/// Tombol perisai di kiri address bar. Panelnya menjelaskan keamanan halaman ini.
+fn shield_button(ui: &mut egui::Ui, browser: &Browser) {
+    let tab = browser.active_tab();
+    let section = tab.as_ref().and_then(|tab| browser.internal_section(tab));
+    let blocked = tab
+        .as_ref()
+        .and_then(|tab| browser.load_error(tab))
+        .filter(|error| error.block == Some(crate::filter::Block::Threat))
+        .map(|error| error.url);
+    let url = blocked.clone().or_else(|| tab.as_ref().and_then(|tab| tab.url()));
+    let host = url.as_ref().and_then(|url| url.host_str()).unwrap_or_default().to_lowercase();
+    let flagged = blocked.is_some() || (!host.is_empty() && crate::threat::listed(&host));
+    let safety = match (&section, &url) {
+        _ if flagged => Safety::Threat,
+        (Some(_), _) | (None, None) => Safety::Internal,
+        (None, Some(url)) if url.scheme() == "https" => Safety::Secure,
+        (None, Some(url)) if url.scheme() == "http" => Safety::Insecure,
+        _ => Safety::Internal,
+    };
+
+    let palette = crate::theme::current();
+    let tint = match safety {
+        Safety::Secure => palette.accent,
+        Safety::Insecure => egui::Color32::from_rgb(242, 169, 0),
+        Safety::Threat => palette.danger,
+        Safety::Internal => palette.subtext,
+    };
+    let size = ui.spacing().interact_size.y;
+    let button = ui.add(Button::new("").min_size(vec2(size + 4.0, size))).on_hover_text(t("shield.title"));
+
+    // Perisai: sisi atas lurus, sisi bawah menyempit ke satu titik.
+    let c = button.rect.center();
+    let outline = [
+        pos2(c.x, c.y - 8.0),
+        pos2(c.x + 7.0, c.y - 5.5),
+        pos2(c.x + 7.0, c.y + 0.5),
+        pos2(c.x + 4.5, c.y + 4.5),
+        pos2(c.x, c.y + 8.0),
+        pos2(c.x - 4.5, c.y + 4.5),
+        pos2(c.x - 7.0, c.y + 0.5),
+        pos2(c.x - 7.0, c.y - 5.5),
+    ];
+    let painter = ui.painter();
+    painter.add(egui::Shape::convex_polygon(outline.to_vec(), tint.gamma_multiply(0.25), egui::Stroke::new(1.6_f32, tint)));
+    let mark = egui::Stroke::new(1.6_f32, tint);
+    match safety {
+        Safety::Secure => {
+            painter.line_segment([pos2(c.x - 3.0, c.y - 0.5), pos2(c.x - 0.8, c.y + 2.0)], mark);
+            painter.line_segment([pos2(c.x - 0.8, c.y + 2.0), pos2(c.x + 3.2, c.y - 3.0)], mark);
+        },
+        Safety::Insecure | Safety::Threat => {
+            painter.line_segment([pos2(c.x, c.y - 3.5), pos2(c.x, c.y + 0.8)], mark);
+            painter.circle_filled(pos2(c.x, c.y + 3.0), 1.1, tint);
+        },
+        Safety::Internal => (),
+    }
+
+    egui::Popup::menu(&button).show(|ui| {
+        ui.set_min_width(270.0);
+        let palette = crate::theme::current();
+        ui.label(RichText::new(t("shield.title")).strong());
+        if !host.is_empty() && safety != Safety::Internal {
+            ui.label(RichText::new(&host).color(palette.subtext));
+        }
+        ui.separator();
+        let (line, color) = match safety {
+            Safety::Internal => (t("shield.internal"), palette.subtext),
+            Safety::Secure => (t("shield.secure"), palette.accent),
+            Safety::Insecure => (t("shield.insecure"), egui::Color32::from_rgb(242, 169, 0)),
+            Safety::Threat => (t("shield.threat_hit"), palette.danger),
+        };
+        ui.add(egui::Label::new(RichText::new(line).color(color)).wrap());
+
+        let settings = browser.settings.borrow().clone();
+        if safety != Safety::Threat {
+            let status = crate::threat::status();
+            let text = if !settings.safe_browsing {
+                t("shield.threat_off").to_owned()
+            } else if status.entries == 0 {
+                t("shield.threat_loading").to_owned()
+            } else {
+                t("shield.threat_clean").to_owned()
+            };
+            ui.add(egui::Label::new(RichText::new(text).color(palette.subtext)).wrap());
+        }
+        let ads = if settings.ad_block {
+            crate::i18n::tf("shield.ads", &crate::filter::blocked_ads().to_string())
+        } else {
+            t("shield.ads_off").to_owned()
+        };
+        ui.add(egui::Label::new(RichText::new(ads).color(palette.subtext)).wrap());
+        if settings.safe_browsing {
+            let status = crate::threat::status();
+            if status.entries > 0 {
+                ui.add(egui::Label::new(RichText::new(crate::i18n::tf("shield.list", &status.entries.to_string())).color(palette.subtext).small()).wrap());
+            }
+        }
+        ui.separator();
+        let mut next = settings.clone();
+        ui.checkbox(&mut next.safe_browsing, t("shield.toggle"));
+        browser.apply_settings(next);
+    });
+}
+
 fn speedtest_button(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
     let size = ui.spacing().interact_size.y;
     let response = ui.add(Button::new("").min_size(vec2(size + 4.0, size))).on_hover_text("Speedtest");

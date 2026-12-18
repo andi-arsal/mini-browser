@@ -382,6 +382,23 @@ pub(crate) mod http {
             }
             Some(String::from_utf8_lossy(&body).into_owned())
         }
+
+        /// Isi mentah, ditolak bila lebih besar dari `limit` byte.
+        pub fn bytes(&mut self, path: &str, limit: usize) -> Option<Vec<u8>> {
+            let request = self.request("GET", path)?;
+            let mut body = Vec::new();
+            // SAFETY: request sah selama fungsi ini.
+            unsafe {
+                if WinHttpSendRequest(request.0, std::ptr::null(), 0, std::ptr::null(), 0, 0, 0) == 0 {
+                    return None;
+                }
+                read(&request, &mut |chunk| {
+                    body.extend_from_slice(chunk);
+                    body.len() <= limit
+                })?;
+            }
+            (body.len() <= limit).then_some(body)
+        }
     }
 
     /// Menunggu jawaban 200 lalu membaca isinya sampai habis atau dihentikan.
@@ -454,7 +471,7 @@ pub(crate) mod http {
         pub fn open(host: &str, port: u16) -> Option<Self> {
             let config = ureq::Agent::config_builder()
                 .timeout_connect(Some(Duration::from_secs(4)))
-                .timeout_global(Some(Duration::from_secs(20)))
+                .timeout_global(Some(Duration::from_secs(60)))
                 .build();
             Some(Connection { agent: config.into(), base: format!("https://{host}:{port}") })
         }

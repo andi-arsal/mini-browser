@@ -99,6 +99,9 @@ pub struct LoadError {
 
 impl LoadError {
     pub fn title(&self) -> &'static str {
+        if self.block == Some(Block::Threat) {
+            return t("blocked.threat_title");
+        }
         if self.block.is_some() {
             return t("blocked.title");
         }
@@ -115,6 +118,7 @@ impl LoadError {
             Some(Block::Adult) => return tf("blocked.adult", host),
             Some(Block::Blocklist) => return tf("blocked.blocklist", host),
             Some(Block::NotAllowed) => return tf("blocked.allowlist", host),
+            Some(Block::Threat) => return tf("blocked.threat", host),
             None => (),
         }
         match self.connectivity {
@@ -182,8 +186,13 @@ pub fn show(ui: &mut Ui, area: Rect, icon: &TextureHandle, error: &LoadError) ->
     y += description_height + 22.0;
 
     let button = Rect::from_min_size(pos2(center - button_size.x / 2.0, y), button_size);
-    // Halaman yang sengaja diblokir tidak punya "Coba lagi".
-    let clicked = error.block.is_none() && ui.put(button, Button::new(t("error.retry"))).clicked();
+    // Halaman yang sengaja diblokir tidak punya "Coba lagi". Situs berbahaya boleh tetap
+    // dibuka atas pilihan pengguna, karena daftarnya bisa keliru.
+    let clicked = match error.block {
+        None => ui.put(button, Button::new(t("error.retry"))).clicked(),
+        Some(Block::Threat) => ui.put(button.expand2(vec2(40.0, 0.0)), Button::new(t("blocked.proceed"))).clicked(),
+        Some(_) => false,
+    };
     y += button_size.y + 18.0;
 
     painter.galley(pos2(center, y), detail, detail_color);

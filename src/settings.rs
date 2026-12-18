@@ -111,6 +111,8 @@ pub struct Settings {
     pub ad_block: bool,
     /// Blokir situs dewasa yang dikenal dan paksa SafeSearch pada mesin pencari.
     pub adult_filter: bool,
+    /// Periksa alamat yang dibuka dengan daftar situs phishing di komputer ini.
+    pub safe_browsing: bool,
     pub site_mode: SiteMode,
     pub blocked_sites: Vec<String>,
     pub allowed_sites: Vec<String>,
@@ -139,6 +141,7 @@ impl Default for Settings {
             sleep_tabs_minutes: 20,
             ad_block: false,
             adult_filter: false,
+            safe_browsing: true,
             site_mode: SiteMode::default(),
             blocked_sites: Vec::new(),
             allowed_sites: Vec::new(),

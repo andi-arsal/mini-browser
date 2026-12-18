@@ -28,6 +28,7 @@ mod fileicon;
 mod filter;
 mod favicon;
 mod speedpage;
+mod threat;
 mod speedtest;
 mod start;
 mod suggest;
