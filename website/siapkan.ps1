@@ -11,7 +11,7 @@ $dist = Join-Path (Split-Path $PSScriptRoot) 'dist'
 $out = Join-Path $PSScriptRoot 'downloads'
 New-Item -ItemType Directory -Force $out | Out-Null
 
-$sums = foreach ($name in 'MiniBrowser-Setup.exe', 'MiniBrowser.exe', 'MiniBrowser-Setup-Full.exe', 'mini-browser_0.1.1_amd64.deb') {
+$sums = foreach ($name in 'MiniBrowser-Setup.exe', 'MiniBrowser.exe', 'MiniBrowser-Setup-Full.exe', 'mini-browser_0.1.2_amd64.deb') {
     Copy-Item (Join-Path $dist $name) $out -Force
     $hash = (Get-FileHash (Join-Path $out $name) -Algorithm SHA256).Hash.ToLower()
     "$hash  $name"

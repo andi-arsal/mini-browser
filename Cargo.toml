@@ -2,7 +2,7 @@
 name = "mini-browser"
 authors = ["Andi Arsal Nur"]
 description = "Mini Browser: browser mini dengan mesin Chromium (WebView2), ditulis dalam Rust."
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 
 [dependencies]

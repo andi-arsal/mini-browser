@@ -1693,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "mini-browser"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cef",
  "chacha20poly1305",
