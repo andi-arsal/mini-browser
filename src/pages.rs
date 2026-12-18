@@ -27,6 +27,8 @@ pub enum Section {
     Downloads,
     History,
     About,
+    /// Halaman tersendiri tanpa menu kategori.
+    Speedtest,
 }
 
 impl Section {
@@ -53,6 +55,7 @@ impl Section {
             Self::Downloads => t("section.downloads"),
             Self::History => t("section.history"),
             Self::About => t("section.about"),
+            Self::Speedtest => "Speedtest",
         }
     }
 
@@ -62,6 +65,7 @@ impl Section {
             Self::Bookmarks => t("section.bookmarks"),
             Self::Downloads => t("section.downloads"),
             Self::History => t("title.history"),
+            Self::Speedtest => "Speedtest",
             _ => t("title.settings"),
         }
     }
@@ -77,6 +81,7 @@ impl Section {
             Self::Downloads => "mini://downloads",
             Self::History => "mini://history",
             Self::About => "mini://about",
+            Self::Speedtest => "mini://speedtest",
         }
     }
 
@@ -93,6 +98,7 @@ impl Section {
         };
         Self::ALL
             .into_iter()
+            .chain([Self::Speedtest])
             .find(|section| section.address().eq_ignore_ascii_case(address))
     }
 }
@@ -162,6 +168,8 @@ pub fn show(
                             Section::Downloads => downloads(ui, browser, forms),
                             Section::History => history(ui, browser, forms, actions),
                             Section::About => about(ui),
+                            // Digambar oleh `speedpage`, bukan di sini.
+                            Section::Speedtest => (),
                         }
                     });
                 });

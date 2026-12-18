@@ -26,6 +26,9 @@ if (-not $SkipBuild) {
 $exe = "$root\target\release\mini-browser.exe"
 if (-not (Test-Path $exe)) { throw "$exe tidak ada." }
 
+# Ditandatangani sebelum dikemas, sehingga program hasil pasang juga bertanda tangan.
+& "$root\sign.ps1" -Files $exe
+
 Write-Host "2) Mengemas payload..."
 $payload = "$inst\payload.bin"
 $in = [IO.File]::OpenRead($exe)
@@ -52,7 +55,7 @@ if ($WithRuntime) {
 
 Write-Host "3) Mengompilasi installer..."
 $dst = "$out\$name"
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /out:$dst `
+& $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:$dst `
   /win32icon:"$inst\app.ico" /win32manifest:"$inst\app.manifest" `
   /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll `
   /resource:"$payload,payload.bin" /resource:"$inst\payload.size,payload.size" /resource:"$inst\version.txt,version.txt" `
@@ -60,4 +63,5 @@ $dst = "$out\$name"
 if ($LASTEXITCODE -ne 0) { throw "Kompilasi installer gagal." }
 Remove-Item $payload, "$inst\payload.size", "$inst\version.txt" -Force
 if ($WithRuntime) { Remove-Item "$inst\runtime.zip" -Force }
+& "$root\sign.ps1" -Files $dst
 Write-Host ("Selesai: {0}  ({1:N1} MB)" -f $dst, ((Get-Item $dst).Length / 1MB))

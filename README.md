@@ -1,7 +1,7 @@
 # Mini Browser
 
 Browser mini yang ditulis dalam Rust. Halaman web ditampilkan oleh **Chromium** lewat
-[Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)
+[WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)
 (runtime-nya sudah ada di Windows 11 dan Windows 10 yang rutin diperbarui). Tampilan
 peramban (tab, toolbar, pengaturan) digambar dengan egui. Hasil build berupa **satu
 berkas `.exe` (~8 MB)**. Versi lama berbasis CEF disimpan di `_backup_cef/` dan versi
@@ -114,7 +114,7 @@ Jendela kedua yang dibuka bersamaan memakai profil sementara.
 
 **Video dan audio:** H.264/AAC (mp4) didukung, karena WebView2 memakai codec Windows.
 
-**Gagal memuat:** layar khusus (halaman error bawaan Edge dimatikan) sesuai status
+**Gagal memuat:** layar khusus (halaman error bawaan mesin dimatikan) sesuai status
 jaringan Windows: tidak ada internet, akses terbatas, situs tidak bisa diakses, atau
 masalah sertifikat. Tab yang gagal karena jaringan dimuat ulang otomatis begitu
 Windows melaporkan internet kembali.

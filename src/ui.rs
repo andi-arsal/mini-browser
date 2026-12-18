@@ -251,6 +251,8 @@ impl Ui {
                     }
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        // Susunan kanan-ke-kiri: yang pertama ada di pojok kanan.
+                        speedtest_button(ui, &mut actions);
                         menu(ui, &mut actions);
                         password_button(ui, browser);
                         if let Some(url) = browser.bookmarkable_url() {
@@ -363,6 +365,7 @@ impl Ui {
 
             bookmark_bar(ui, browser, &mut actions);
             phishing_banner(ui, browser);
+            store_banner(ui, browser);
             }
 
             egui::CentralPanel::default()
@@ -376,6 +379,10 @@ impl Ui {
                     );
                     devtools_header(ui, browser, &mut actions);
                     let section = browser.active_tab().and_then(|tab| browser.internal_section(&tab));
+                    if section == Some(Section::Speedtest) {
+                        crate::speedpage::show(ui, logo);
+                        return;
+                    }
                     if let Some(section) = section {
                         pages::show(ui, browser, section, forms, &mut actions);
                         return;
@@ -603,6 +610,32 @@ fn password_button(ui: &mut egui::Ui, browser: &Browser) {
 }
 
 /// Peringatan bila alamat halaman ini meniru situs yang kata sandinya tersimpan.
+/// Alamat Chrome Web Store, baru maupun lama.
+fn is_web_store(url: &url::Url) -> bool {
+    match url.host_str() {
+        Some("chromewebstore.google.com") => true,
+        Some("chrome.google.com") => url.path().starts_with("/webstore"),
+        _ => false,
+    }
+}
+
+/// Di Chrome Web Store: beri tahu bahwa tema dan aplikasinya tidak bisa dipasang di sini,
+/// apa pun yang dikatakan halaman tokonya.
+fn store_banner(ui: &mut egui::Ui, browser: &Browser) {
+    let url = browser.active_tab().and_then(|tab| tab.url());
+    if !url.as_ref().is_some_and(is_web_store) {
+        return;
+    }
+    let palette = crate::theme::current();
+    Panel::top("webstore")
+        .frame(Frame::NONE.fill(palette.accent).inner_margin(8.0))
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            let text = format!("⚠ {}", crate::i18n::t("store.unsupported"));
+            ui.add(egui::Label::new(RichText::new(text).color(palette.on_accent).strong()).wrap());
+        });
+}
+
 fn phishing_banner(ui: &mut egui::Ui, browser: &Browser) {
     let url = browser.active_tab().and_then(|tab| tab.url());
     let Some(saved) = url.as_ref().and_then(crate::passwords::imitated) else { return };
@@ -1053,6 +1086,25 @@ fn devtools_header(ui: &mut egui::Ui, browser: &Browser, actions: &mut Vec<Actio
     painter.line_segment([c + vec2(-4.0, 4.0), c + vec2(4.0, -4.0)], stroke);
     if response.clicked() {
         actions.push(Action::DevTools);
+    }
+}
+
+/// Tombol Speedtest di pojok kanan atas: ikon meter kecepatan yang digambar sendiri.
+fn speedtest_button(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+    let size = ui.spacing().interact_size.y;
+    let response = ui.add(Button::new("").min_size(vec2(size + 4.0, size))).on_hover_text("Speedtest");
+    let color = ui.style().interact(&response).fg_stroke.color;
+    let center = response.rect.center() + vec2(0.0, 2.0);
+    let point = |turn: f32, radius: f32| {
+        let angle = turn * std::f32::consts::TAU;
+        center + vec2(angle.cos(), angle.sin()) * radius
+    };
+    let dial = (0..=16).map(|i| point(0.42 + 0.66 * i as f32 / 16.0, 7.0)).collect();
+    ui.painter().add(egui::Shape::line(dial, egui::Stroke::new(1.5_f32, color)));
+    ui.painter().line_segment([center, point(0.87, 5.0)], egui::Stroke::new(1.5_f32, color));
+    ui.painter().circle_filled(center, 1.6, color);
+    if response.clicked() {
+        actions.push(Action::Open(Section::Speedtest));
     }
 }
 

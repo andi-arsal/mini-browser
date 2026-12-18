@@ -1,127 +1,183 @@
 <!doctype html>
 <html lang="en" data-theme="dark">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mini Browser — Download for Windows and Linux</title>
-<meta name="description" content="Mini Browser: a lightweight Chromium-based browser for Windows and Linux, written in Rust.">
-<!-- Pratinjau saat tautan dibagikan. Untuk memindah alamat: siapkan.ps1 -Url https://alamat-situs/ -->
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Mini Browser">
-<meta property="og:title" content="Mini Browser — Download for Windows and Linux">
-<meta property="og:description" content="A small browser for a big world. Chromium-based, written in Rust, free for Windows and Linux.">
-<meta property="og:url" content="https://mini-browser.puter.site/">
-<meta property="og:image" content="https://mini-browser.puter.site/assets/share.jpg">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Mini Browser start page with a rotating Earth">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="style.css">
-<script src="site.js"></script>
-</head>
-<body>
-<header class="bar wrap">
-  <a class="brand" href="#"><img src="assets/icon.png" alt="" width="32" height="32"> Mini Browser</a>
-  <nav>
-    <a href="#features"><span lang="en">Features</span><span lang="id">Fitur</span></a>
-    <a href="#download"><span lang="en">Download</span><span lang="id">Unduh</span></a>
-    <a href="#faq"><span lang="en">FAQ</span><span lang="id">Tanya jawab</span></a>
-    <button type="button" id="lang-toggle" class="toggle" aria-label="Ganti ke Bahasa Indonesia">ID</button>
-    <button type="button" id="theme-toggle" class="switch" role="switch" aria-checked="false" aria-label="Light theme"><span aria-hidden="true">☾</span><span aria-hidden="true">☀</span><span class="knob"></span></button>
-  </nav>
-</header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mini Browser — Download for Windows and Linux</title>
+    <meta name="description" content="Mini Browser: a lightweight Chromium-based browser for Windows and Linux, written in Rust." />
+    <!-- Pratinjau saat tautan dibagikan. Untuk memindah alamat: siapkan.ps1 -Url https://alamat-situs/ -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Mini Browser" />
+    <meta property="og:title" content="Mini Browser — Download for Windows and Linux" />
+    <meta property="og:description" content="A small browser for a big world. Chromium-based, written in Rust, free for Windows and Linux." />
+    <meta property="og:url" content="https://mini-browser.puter.site/" />
+    <meta property="og:image" content="https://mini-browser.puter.site/assets/share.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Mini Browser start page with a rotating Earth" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="assets/icon.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="site.js"></script>
+  </head>
+  <body>
+    <header class="bar wrap">
+      <a class="brand" href="#"><img src="assets/icon.png" alt="" width="32" height="32" /> Mini Browser</a>
+      <nav>
+        <a href="#features"><span lang="en">Features</span><span lang="id">Fitur</span></a>
+        <a href="#download"><span lang="en">Download</span><span lang="id">Unduh</span></a>
+        <a href="#faq"><span lang="en">FAQ</span><span lang="id">Tanya jawab</span></a>
+        <button type="button" id="lang-toggle" class="toggle" aria-label="Ganti ke Bahasa Indonesia">ID</button>
+        <button type="button" id="theme-toggle" class="switch" role="switch" aria-checked="false" aria-label="Light theme"><span aria-hidden="true">☾</span><span aria-hidden="true">☀</span><span class="knob"></span></button>
+      </nav>
+    </header>
 
-<main>
-  <section class="hero wrap">
-    <h1><span lang="en">A small browser<br>for a big world.</span><span lang="id">Peramban kecil,<br>dunia yang luas.</span></h1>
-    <p class="lead"><span lang="en">Mini Browser is a Chromium-based browser for Windows and Linux, written in Rust. Light, tidy, and it keeps your data on your own computer.</span><span lang="id">Mini Browser adalah peramban berbasis Chromium untuk Windows dan Linux, ditulis dalam Rust. Ringan, rapi, dan datanya disimpan di komputer Anda sendiri.</span></p>
-    <p class="notice other-only"><span lang="en">Mini Browser is made for Windows and Linux computers. Open this page on a computer to download it.</span><span lang="id">Mini Browser dibuat untuk komputer Windows dan Linux. Buka halaman ini di komputer untuk mengunduhnya.</span></p>
-    <p class="linux-only actions">
-      <a class="button" href="downloads/mini-browser_0.1.0_amd64.deb" download><span lang="en">Download for Linux</span><span lang="id">Unduh untuk Linux</span></a>
-      <a class="button ghost" href="#download"><span lang="en">How to install</span><span lang="id">Cara memasang</span></a>
-    </p>
-    <p class="linux-only note"><span lang="en">Debian 12+ / Ubuntu 22.04+ (64-bit) · 122 MB package · Free</span><span lang="id">Debian 12+ / Ubuntu 22.04+ (64-bit) · Paket 122 MB · Gratis</span></p>
-    <p class="win-only actions">
-      <a class="button" href="downloads/MiniBrowser-Setup.exe" download><span lang="en">Download for Windows</span><span lang="id">Unduh untuk Windows</span></a>
-      <a class="button ghost" href="#download"><span lang="en">Other options</span><span lang="id">Pilihan lain</span></a>
-    </p>
-    <p class="win-only note"><span lang="en">Windows 10 / 11 (64-bit) · 5.4 MB installer · Free</span><span lang="id">Windows 10 / 11 (64-bit) · Installer 5,4 MB · Gratis</span></p>
-    <div class="shots">
-      <img class="shot only-dark" src="assets/app-dark.png" width="1422" height="891" alt="Mini Browser start page in the dark theme">
-      <img class="shot only-light" src="assets/app-light.png" width="1422" height="891" alt="Mini Browser start page in the light theme">
-    </div>
-  </section>
+    <main>
+      <section class="hero wrap">
+        <h1>
+          <span lang="en">A small browser<br />for a big world.</span><span lang="id">Peramban kecil,<br />dunia yang luas.</span>
+        </h1>
+        <p class="lead">
+          <span lang="en">Mini Browser is a Chromium-based browser for Windows and Linux, written in Rust. Light, tidy, and it keeps your data on your own computer.</span
+          ><span lang="id">Mini Browser adalah peramban berbasis Chromium untuk Windows dan Linux, ditulis dalam Rust. Ringan, rapi, dan datanya disimpan di komputer Anda sendiri.</span>
+        </p>
+        <p class="notice other-only">
+          <span lang="en">Mini Browser is made for Windows and Linux computers. Open this page on a computer to download it.</span
+          ><span lang="id">Mini Browser dibuat untuk komputer Windows dan Linux. Buka halaman ini di komputer untuk mengunduhnya.</span>
+        </p>
+        <p class="linux-only actions">
+          <a class="button" href="downloads/mini-browser_0.1.0_amd64.deb" download><span lang="en">Download for Linux</span><span lang="id">Unduh untuk Linux</span></a>
+          <a class="button ghost" href="#download"><span lang="en">How to install</span><span lang="id">Cara memasang</span></a>
+        </p>
+        <p class="linux-only note"><span lang="en">Debian 12+ / Ubuntu 22.04+ (64-bit) · 122 MB package · Free</span><span lang="id">Debian 12+ / Ubuntu 22.04+ (64-bit) · Paket 122 MB · Gratis</span></p>
+        <p class="win-only actions">
+          <a class="button" href="downloads/MiniBrowser-Setup.exe" download><span lang="en">Download for Windows</span><span lang="id">Unduh untuk Windows</span></a>
+          <a class="button ghost" href="#download"><span lang="en">Other options</span><span lang="id">Pilihan lain</span></a>
+        </p>
+        <p class="win-only note"><span lang="en">Windows 10 / 11 (64-bit) · 5.5 MB installer · Free</span><span lang="id">Windows 10 / 11 (64-bit) · Installer 5,5 MB · Gratis</span></p>
+        <div class="shots">
+          <img class="shot only-dark" src="assets/app-dark.png" width="1422" height="891" alt="Mini Browser start page in the dark theme" />
+          <img class="shot only-light" src="assets/app-light.png" width="1422" height="891" alt="Mini Browser start page in the light theme" />
+        </div>
+      </section>
 
-  <section id="features" class="wrap">
-    <h2><span lang="en">What you get</span><span lang="id">Yang Anda dapatkan</span></h2>
-    <div class="grid">
-      <article><h3><span lang="en">Flexible tabs</span><span lang="id">Tab yang luwes</span></h3><p><span lang="en">Drag to reorder, pull a tab out into a new window, or merge it into another one.</span><span lang="id">Geser untuk mengubah urutan, tarik keluar menjadi jendela baru, atau gabungkan ke jendela lain.</span></p></article>
-      <article><h3><span lang="en">Ad blocker</span><span lang="id">Pemblokir iklan</span></h3><p><span lang="en">Blocks about 3,500 ad and tracker servers. An adult-content filter and site access rules are included.</span><span lang="id">Memblokir sekitar 3.500 server iklan dan pelacak. Tersedia juga filter konten dewasa dan aturan akses situs.</span></p></article>
-      <article><h3><span lang="en">Passwords stay on your device</span><span lang="id">Kata sandi di perangkat</span></h3><p><span lang="en">Stored only on this computer, encrypted with a key held by your user account, with a warning when an address imitates one of your sites.</span><span lang="id">Disimpan hanya di komputer ini, terenkripsi dengan kunci milik akun pengguna Anda, dan diberi peringatan bila sebuah alamat meniru situs Anda.</span></p></article>
-      <article><h3><span lang="en">Themes to your taste</span><span lang="id">Tema sesuai selera</span></h3><p><span lang="en">Dark, light or colored: ocean blue, maroon, leaf green, gold, or any color you pick.</span><span lang="id">Gelap, terang, atau berwarna: biru laut, merah maroon, hijau daun, emas, atau warna pilihan sendiri.</span></p></article>
-      <article><h3><span lang="en">19 languages</span><span lang="id">19 pilihan bahasa</span></h3><p><span lang="en">English by default, plus Indonesian regional languages and more. Some translations are incomplete or not yet reviewed by native speakers.</span><span lang="id">Bawaannya bahasa Inggris, ditambah bahasa daerah di Indonesia dan lainnya. Sebagian terjemahan belum lengkap atau belum diperiksa penutur asli.</span></p></article>
-      <article><h3><span lang="en">Full toolbox</span><span lang="id">Alat lengkap</span></h3><p><span lang="en">Docked DevTools, find in page (Ctrl+F), printing, bookmarks, history and downloads.</span><span lang="id">DevTools menempel di samping halaman, cari di halaman (Ctrl+F), cetak, bookmark, riwayat, dan unduhan.</span></p></article>
-    </div>
-  </section>
+      <section id="features" class="wrap">
+        <h2><span lang="en">What you get</span><span lang="id">Yang Anda dapatkan</span></h2>
+        <div class="grid">
+          <article>
+            <h3><span lang="en">Ad blocker</span><span lang="id">Pemblokir iklan</span></h3>
+            <p>
+              <span lang="en">Blocks about 3,500 ad and tracker servers. An adult-content filter and site access rules are included.</span
+              ><span lang="id">Memblokir sekitar 3.500 server iklan dan pelacak. Tersedia juga filter konten dewasa dan aturan akses situs.</span>
+            </p>
+          </article>
+          <article>
+            <h3><span lang="en">Passwords stay on your device</span><span lang="id">Kata sandi di perangkat</span></h3>
+            <p>
+              <span lang="en">Stored only on this computer, encrypted with a key held by your user account, with a warning when an address imitates one of your sites.</span
+              ><span lang="id">Disimpan hanya di komputer ini, terenkripsi dengan kunci milik akun pengguna Anda, dan diberi peringatan bila sebuah alamat meniru situs Anda.</span>
+            </p>
+          </article>
+          <article>
+            <h3><span lang="en">19 languages</span><span lang="id">19 pilihan bahasa</span></h3>
+            <p>
+              <span lang="en">English by default, plus Indonesian regional languages and more. Some translations are incomplete or not yet reviewed by native speakers.</span
+              ><span lang="id">Bawaannya bahasa Inggris, ditambah bahasa daerah di Indonesia dan lainnya. Sebagian terjemahan belum lengkap atau belum diperiksa penutur asli.</span>
+            </p>
+          </article>
+        </div>
+      </section>
 
-  <section id="download" class="wrap">
-    <h2><span lang="en">Download</span><span lang="id">Unduh</span></h2>
-    <div class="grid linux-only">
-      <article class="card main">
-        <h3><span lang="en">Debian package (.deb)</span><span lang="id">Paket Debian (.deb)</span></h3>
-        <p><span lang="en">For Debian 12 or newer, Ubuntu 22.04 or newer, and distributions based on them.</span><span lang="id">Untuk Debian 12 ke atas, Ubuntu 22.04 ke atas, dan distro turunannya.</span></p>
-        <a class="button" href="downloads/mini-browser_0.1.0_amd64.deb" download><span lang="en">Download · 122 MB</span><span lang="id">Unduh · 122 MB</span></a>
-      </article>
-      <article class="card">
-        <h3><span lang="en">Install</span><span lang="id">Memasang</span></h3>
-        <p><span lang="en">Run this in the folder that holds the file:</span><span lang="id">Jalankan di folder tempat berkasnya berada:</span></p>
-        <p><code>sudo apt install ./mini-browser_0.1.0_amd64.deb</code></p>
-      </article>
-    </div>
-    <p class="note linux-only"><span lang="en">Saving passwords needs GNOME Keyring or KWallet.</span><span lang="id">Menyimpan kata sandi memerlukan GNOME Keyring atau KWallet.</span> <a href="downloads/SHA256SUMS.txt"><span lang="en">SHA-256 checksums</span><span lang="id">Sidik jari SHA-256</span></a></p>
-    <div class="grid win-only">
-      <article class="card main">
-        <h3>Installer</h3>
-        <p><span lang="en">The right choice for most people. Adds shortcuts and can be removed from Windows settings.</span><span lang="id">Pilihan untuk kebanyakan orang. Membuat pintasan dan bisa dihapus lewat pengaturan Windows.</span></p>
-        <a class="button" href="downloads/MiniBrowser-Setup.exe" download><span lang="en">Download · 5.4 MB</span><span lang="id">Unduh · 5,4 MB</span></a>
-      </article>
-      <article class="card">
-        <h3><span lang="en">Portable</span><span lang="id">Tanpa instalasi</span></h3>
-        <p><span lang="en">A single <code>.exe</code> file that runs right away.</span><span lang="id">Satu berkas <code>.exe</code> yang langsung dijalankan.</span></p>
-        <a class="button ghost" href="downloads/MiniBrowser.exe" download><span lang="en">Download · 10.8 MB</span><span lang="id">Unduh · 10,8 MB</span></a>
-      </article>
-      <article class="card">
-        <h3><span lang="en">Full installer</span><span lang="id">Installer lengkap</span></h3>
-        <p><span lang="en">Includes the browser engine, for computers without the WebView2 Runtime or without internet.</span><span lang="id">Sudah menyertakan mesin peramban, untuk komputer tanpa WebView2 Runtime atau tanpa internet.</span></p>
-        <a class="button ghost" href="downloads/MiniBrowser-Setup-Full.exe" download><span lang="en">Download · 478 MB</span><span lang="id">Unduh · 478 MB</span></a>
-      </article>
-    </div>
-    <p class="note win-only"><span lang="en">The regular installer and the portable version need the</span><span lang="id">Installer biasa dan versi tanpa instalasi memerlukan</span> <a href="https://developer.microsoft.com/microsoft-edge/webview2/">Microsoft Edge WebView2 Runtime</a><span lang="en">, already included in Windows 11 and up-to-date Windows 10.</span><span lang="id">, yang sudah tersedia di Windows 11 dan Windows 10 yang rutin diperbarui.</span> <a href="downloads/SHA256SUMS.txt"><span lang="en">SHA-256 checksums</span><span lang="id">Sidik jari SHA-256</span></a></p>
-    <p class="notice other-only"><span lang="en">Mini Browser is made for Windows and Linux computers. Open this page on a computer to download it.</span><span lang="id">Mini Browser dibuat untuk komputer Windows dan Linux. Buka halaman ini di komputer untuk mengunduhnya.</span></p>
-  </section>
+      <section id="download" class="wrap">
+        <h2><span lang="en">Download</span><span lang="id">Unduh</span></h2>
+        <div class="grid linux-only">
+          <article class="card main">
+            <h3><span lang="en">Debian package (.deb)</span><span lang="id">Paket Debian (.deb)</span></h3>
+            <p><span lang="en">For Debian 12 or newer, Ubuntu 22.04 or newer, and distributions based on them.</span><span lang="id">Untuk Debian 12 ke atas, Ubuntu 22.04 ke atas, dan distro turunannya.</span></p>
+            <a class="button" href="downloads/mini-browser_0.1.0_amd64.deb" download><span lang="en">Download · 122 MB</span><span lang="id">Unduh · 122 MB</span></a>
+          </article>
+          <article class="card">
+            <h3><span lang="en">Install</span><span lang="id">Memasang</span></h3>
+            <p><span lang="en">Run this in the folder that holds the file:</span><span lang="id">Jalankan di folder tempat berkasnya berada:</span></p>
+            <p><code>sudo apt install ./mini-browser_0.1.0_amd64.deb</code></p>
+          </article>
+        </div>
+        <p class="note linux-only">
+          <span lang="en">Saving passwords needs GNOME Keyring or KWallet.</span><span lang="id">Menyimpan kata sandi memerlukan GNOME Keyring atau KWallet.</span>
+          <a href="downloads/SHA256SUMS.txt"><span lang="en">SHA-256 checksums</span><span lang="id">Sidik jari SHA-256</span></a>
+        </p>
+        <div class="grid win-only">
+          <article class="card main">
+            <h3>Installer</h3>
+            <p>
+              <span lang="en">The right choice for most people. Adds shortcuts and can be removed from Windows settings.</span
+              ><span lang="id">Pilihan untuk kebanyakan orang. Membuat pintasan dan bisa dihapus lewat pengaturan Windows.</span>
+            </p>
+            <a class="button" href="downloads/MiniBrowser-Setup.exe" download><span lang="en">Download · 5.5 MB</span><span lang="id">Unduh · 5,5 MB</span></a>
+          </article>
+          <article class="card">
+            <h3><span lang="en">Portable</span><span lang="id">Tanpa instalasi</span></h3>
+            <p>
+              <span lang="en">A single <code>.exe</code> file that runs right away.</span><span lang="id">Satu berkas <code>.exe</code> yang langsung dijalankan.</span>
+            </p>
+            <a class="button ghost" href="downloads/MiniBrowser.exe" download><span lang="en">Download · 10.8 MB</span><span lang="id">Unduh · 10,8 MB</span></a>
+          </article>
+          <article class="card">
+            <h3><span lang="en">Full installer</span><span lang="id">Installer lengkap</span></h3>
+            <p>
+              <span lang="en">Includes the browser engine, for computers without the WebView2 Runtime or without internet.</span
+              ><span lang="id">Sudah menyertakan mesin peramban, untuk komputer tanpa WebView2 Runtime atau tanpa internet.</span>
+            </p>
+            <a class="button ghost" href="downloads/MiniBrowser-Setup-Full.exe" download><span lang="en">Download · 478 MB</span><span lang="id">Unduh · 478 MB</span></a>
+          </article>
+        </div>
+        <p class="note win-only">
+          <span lang="en">The regular installer and the portable version need the</span><span lang="id">Installer biasa dan versi tanpa instalasi memerlukan</span>
+          <a href="https://developer.microsoft.com/microsoft-edge/webview2/">WebView2 Runtime</a><span lang="en">, already included in Windows 11 and up-to-date Windows 10.</span
+          ><span lang="id">, yang sudah tersedia di Windows 11 dan Windows 10 yang rutin diperbarui.</span> <a href="downloads/SHA256SUMS.txt"><span lang="en">SHA-256 checksums</span><span lang="id">Sidik jari SHA-256</span></a>
+        </p>
+        <p class="notice other-only">
+          <span lang="en">Mini Browser is made for Windows and Linux computers. Open this page on a computer to download it.</span
+          ><span lang="id">Mini Browser dibuat untuk komputer Windows dan Linux. Buka halaman ini di komputer untuk mengunduhnya.</span>
+        </p>
+      </section>
 
-  <section id="faq" class="wrap">
-    <h2><span lang="en">Questions</span><span lang="id">Tanya jawab</span></h2>
-    <details>
-      <summary><span lang="en">Why does Windows show a warning during installation?</span><span lang="id">Mengapa Windows menampilkan peringatan saat dipasang?</span></summary>
-      <p><span lang="en">The app is not digitally signed yet, so SmartScreen may warn you. Make sure you downloaded the file from this page and that its SHA-256 checksum matches. Then choose <em>More info</em> and <em>Run anyway</em>.</span><span lang="id">Aplikasi ini belum memiliki tanda tangan digital, sehingga SmartScreen bisa menampilkan peringatan. Pastikan berkas diunduh dari halaman ini dan sidik jari SHA-256-nya cocok. Setelah itu pilih <em>Info selengkapnya</em> lalu <em>Tetap jalankan</em>.</span></p>
-    </details>
-    <details>
-      <summary><span lang="en">Where is my data stored?</span><span lang="id">Di mana data saya disimpan?</span></summary>
-      <p><span lang="en">Settings, bookmarks, history, cookies and passwords live in <code>%APPDATA%\MiniBrowser</code> (Windows) or <code>~/.config/MiniBrowser</code> (Linux) on your computer. Search suggestions and trends send what you type to your chosen search engine; you can turn this off in Settings.</span><span lang="id">Pengaturan, bookmark, riwayat, cookie, dan kata sandi ada di folder <code>%APPDATA%\MiniBrowser</code> (Windows) atau <code>~/.config/MiniBrowser</code> (Linux) di komputer Anda. Saran pencarian dan tren mengirim ketikan Anda ke mesin pencari yang dipilih; fitur ini bisa dimatikan di Pengaturan.</span></p>
-    </details>
-    <details>
-      <summary><span lang="en">Is there a macOS, Linux or phone version?</span><span lang="id">Apakah bisa dipakai di macOS, Linux, atau ponsel?</span></summary>
-      <p><span lang="en">Linux: yes, as a .deb package for Debian and Ubuntu. macOS and phones: not yet.</span><span lang="id">Linux: bisa, lewat paket .deb untuk Debian dan Ubuntu. macOS dan ponsel: belum.</span></p>
-    </details>
-  </section>
-</main>
+      <section id="faq" class="wrap">
+        <h2><span lang="en">Questions</span><span lang="id">Tanya jawab</span></h2>
+        <details>
+          <summary><span lang="en">Why does Windows show a warning during installation?</span><span lang="id">Mengapa Windows menampilkan peringatan saat dipasang?</span></summary>
+          <p>
+            <span lang="en"
+              >The app is signed by Andi Arsal Nur with a self-made certificate that Windows cannot verify, so SmartScreen may still warn you. Make sure you downloaded the file from this page and that its SHA-256 checksum matches. Then choose <em>More info</em> and <em>Run anyway</em>.</span
+            ><span lang="id"
+              >Aplikasi ini ditandatangani oleh Andi Arsal Nur dengan sertifikat buatan sendiri yang tidak bisa diverifikasi Windows, sehingga SmartScreen masih bisa menampilkan peringatan. Pastikan berkas diunduh dari halaman ini dan sidik jari SHA-256-nya cocok. Setelah itu pilih <em>Info selengkapnya</em> lalu
+              <em>Tetap jalankan</em>.</span
+            >
+          </p>
+        </details>
+        <details>
+          <summary><span lang="en">Where is my data stored?</span><span lang="id">Di mana data saya disimpan?</span></summary>
+          <p>
+            <span lang="en"
+              >Settings, bookmarks, history, cookies and passwords live in <code>%APPDATA%\MiniBrowser</code> (Windows) or <code>~/.config/MiniBrowser</code> (Linux) on your computer. Search suggestions and trends send what you type to your
+              chosen search engine; you can turn this off in Settings.</span
+            ><span lang="id"
+              >Pengaturan, bookmark, riwayat, cookie, dan kata sandi ada di folder <code>%APPDATA%\MiniBrowser</code> (Windows) atau <code>~/.config/MiniBrowser</code> (Linux) di komputer Anda. Saran pencarian dan tren mengirim ketikan Anda
+              ke mesin pencari yang dipilih; fitur ini bisa dimatikan di Pengaturan.</span
+            >
+          </p>
+        </details>
+        <details>
+          <summary><span lang="en">Is there a macOS, Linux or phone version?</span><span lang="id">Apakah bisa dipakai di macOS, Linux, atau ponsel?</span></summary>
+          <p><span lang="en">Linux: yes, as a .deb package for Debian and Ubuntu. macOS and phones: not yet.</span><span lang="id">Linux: bisa, lewat paket .deb untuk Debian dan Ubuntu. macOS dan ponsel: belum.</span></p>
+        </details>
+      </section>
+    </main>
 
-<footer class="wrap">
-  <p><span lang="en">Developed by</span><span lang="id">Dikembangkan oleh</span> Andi Arsal Nur.</p>
-  <p><span lang="en">Earth imagery: NASA (Blue Marble, Earth Observatory), via the three.js example textures.</span><span lang="id">Citra Bumi: NASA (Blue Marble, Earth Observatory), lewat tekstur contoh three.js.</span></p>
-</footer>
-</body>
+    <footer class="wrap">
+      <p><span lang="en">Developed by</span><span lang="id">Dikembangkan oleh</span> Andi Arsal Nur.</p>
+      <p><span lang="en">Earth imagery: NASA (Blue Marble, Earth Observatory), via the three.js example textures.</span><span lang="id">Citra Bumi: NASA (Blue Marble, Earth Observatory), lewat tekstur contoh three.js.</span></p>
+    </footer>
+  </body>
 </html>

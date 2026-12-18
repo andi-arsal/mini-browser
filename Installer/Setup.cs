@@ -13,6 +13,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Mini Browser Setup")]
 [assembly: AssemblyProduct("Mini Browser")]
 [assembly: AssemblyCompany("Andi Arsal Nur")]
+[assembly: AssemblyDescription("Developer: Andi Arsal Nur")]
 [assembly: AssemblyCopyright("Copyright © 2026 Andi Arsal Nur")]
 [assembly: AssemblyVersion("1.0.0.0")]
 

@@ -26,6 +26,8 @@ mod linux_prompts;
 #[cfg_attr(target_os = "linux", path = "linux/fileicon.rs")]
 mod fileicon;
 mod filter;
+mod speedpage;
+mod speedtest;
 mod start;
 mod suggest;
 mod theme;
@@ -785,7 +787,7 @@ fn report_engine_failure(detail: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     let wide = |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let text = wide(&format!(
-        "Mini Browser membutuhkan Microsoft Edge WebView2 Runtime, tetapi tidak bisa memulainya.\n\n\
+        "Mini Browser membutuhkan WebView2 Runtime, tetapi tidak bisa memulainya.\n\n\
          Pasang dari:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nRincian: {detail}"
     ));
     let title = wide("Mini Browser");

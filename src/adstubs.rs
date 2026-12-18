@@ -81,3 +81,27 @@ pub fn stub_for(uri: &str, kind: Kind) -> (i32, &'static str, &'static [u8]) {
     }
     (200, "text/plain", b"")
 }
+
+/// Dipasang di setiap dokumen, selalu aktif: menyembunyikan ajakan memasang Chrome di situs
+/// Google (lembar pop-up, dialog, dan kartu kecil di pojok).
+pub const NO_CHROME_PROMO: &str = "(function(){try{\
+if(!/(^|\\.)google\\.[a-z]{2,3}(\\.[a-z]{2})?$/.test(location.hostname))return;\
+var s=new CSSStyleSheet();s.replaceSync('g-bottom-sheet:has(a[href*=\"chrome\"]),\
+[role=dialog]:has(a[href*=\"/chrome/\"]),\
+iframe[src*=\"ogs.google.\"][src*=\"callout\"]{display:none!important}');\
+document.adoptedStyleSheets=[].concat(Array.from(document.adoptedStyleSheets),s)}catch(e){}})();";
+
+/// Chrome Web Store: fungsi pemasangan bawaan mesin (`chrome.webstorePrivate`) dicabut
+/// sebelum skrip toko jalan, sehingga dialog pasang tidak bisa muncul. Tombol pasangnya
+/// dinonaktifkan dan ajakan memasang Chrome disembunyikan.
+pub const WEB_STORE_GUARD: &str = r#"(function(){try{
+var h=location.hostname;
+if(h!=='chromewebstore.google.com'&&!(h==='chrome.google.com'&&location.pathname.indexOf('/webstore')===0))return;
+if(window.chrome)['webstorePrivate','management'].forEach(function(n){Object.defineProperty(chrome,n,{value:undefined,configurable:false,writable:false})});
+var add='button[jsname="wQO0od"]',promo='button[jsname="oGfC5c"]';
+var tidy=function(){
+document.querySelectorAll(add).forEach(function(b){if(b.disabled&&b.style.opacity)return;b.disabled=true;b.style.opacity='0.4';b.style.pointerEvents='none'});
+document.querySelectorAll(promo).forEach(function(b){var e=b,p;while((p=e.parentElement)&&p!==document.body&&!p.querySelector(add)&&p.textContent.length<200)e=p;e.style.display='none'})};
+addEventListener('click',function(ev){if(ev.target.closest&&ev.target.closest(add)){ev.stopImmediatePropagation();ev.preventDefault()}},true);
+new MutationObserver(tidy).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+}catch(e){}})();"#;

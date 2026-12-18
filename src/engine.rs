@@ -723,6 +723,97 @@ unsafe fn replace_devtools_logo(
     }
 }
 
+/// Identitas bawaan WebView2 tanpa penanda Edge, ditambah nama aplikasi ini.
+fn own_user_agent(default: &str) -> String {
+    let mut parts: Vec<&str> = default
+        .split(' ')
+        .filter(|part| !part.starts_with("Edg/") && !part.starts_with("MiniBrowser/"))
+        .collect();
+    let own = concat!("MiniBrowser/", env!("CARGO_PKG_VERSION"));
+    parts.push(own);
+    parts.join(" ")
+}
+
+/// Client Hints (`Sec-CH-UA`, `navigator.userAgentData`) masih menyebut Edge walau
+/// User-Agent sudah diganti; isinya ditimpa lewat protokol DevTools.
+fn set_client_hints(webview: &ICoreWebView2, agent: &str) {
+    let Some(version) = agent.split(' ').find_map(|part| part.strip_prefix("Chrome/")) else {
+        return;
+    };
+    let major = version.split('.').next().unwrap_or(version);
+    let brands = |chromium: &str, own: &str, other: &str| {
+        serde_json::json!([
+            { "brand": "Chromium", "version": chromium },
+            { "brand": "Mini Browser", "version": own },
+            { "brand": "Not?A_Brand", "version": other },
+        ])
+    };
+    let own = env!("CARGO_PKG_VERSION");
+    let parameters = serde_json::json!({
+        "userAgent": agent,
+        "userAgentMetadata": {
+            "brands": brands(major, own.split('.').next().unwrap_or(own), "99"),
+            "fullVersionList": brands(version, own, "99.0.0.0"),
+            "platform": "Windows",
+            // Menurut Client Hints, Windows 11 adalah 13 ke atas dan Windows 10 di bawahnya.
+            "platformVersion": if windows_build() >= 22000 { "15.0.0" } else { "10.0.0" },
+            "architecture": if cfg!(target_arch = "aarch64") { "arm" } else { "x86" },
+            "bitness": "64",
+            "model": "",
+            "mobile": false,
+        },
+    });
+    let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+    // SAFETY: webview milik thread UI ini.
+    unsafe {
+        let _ = webview.CallDevToolsProtocolMethod(
+            &HSTRING::from("Emulation.setUserAgentOverride"),
+            &HSTRING::from(parameters.to_string()),
+            &done,
+        );
+    }
+}
+
+/// Nomor build Windows yang sebenarnya (tidak dipengaruhi manifest aplikasi).
+fn windows_build() -> u32 {
+    #[repr(C)]
+    struct Version {
+        size: u32,
+        major: u32,
+        minor: u32,
+        build: u32,
+        platform: u32,
+        service_pack: [u16; 128],
+    }
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlGetVersion(version: *mut Version) -> i32;
+    }
+    let mut version = Version {
+        size: size_of::<Version>() as u32,
+        major: 0,
+        minor: 0,
+        build: 0,
+        platform: 0,
+        service_pack: [0; 128],
+    };
+    // SAFETY: struktur sesuai RTL_OSVERSIONINFOW dan `size` sudah diisi.
+    unsafe { RtlGetVersion(&mut version) };
+    version.build
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn identitas_tanpa_edge() {
+        let default = "Mozilla/5.0 (Windows NT 10.0) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0";
+        let agent = super::own_user_agent(default);
+        assert!(!agent.contains("Edg/"));
+        assert!(agent.contains("Chrome/140.0.0.0 Safari/537.36 MiniBrowser/"));
+        assert_eq!(super::own_user_agent(&agent), agent);
+    }
+}
+
 fn setup(
     browser: &Browser,
     controller: ICoreWebView2Controller,
@@ -742,6 +833,15 @@ fn setup(
             // Kata sandi dikelola aplikasi (lihat `passwords.rs`), bukan oleh Edge.
             if let Ok(settings4) = settings.cast::<ICoreWebView2Settings4>() {
                 let _ = settings4.SetIsPasswordAutosaveEnabled(false);
+            }
+            // Situs mengenali Mini Browser (berbasis Chromium), bukan Edge.
+            if let Ok(settings2) = settings.cast::<ICoreWebView2Settings2>() {
+                let mut raw = PWSTR::null();
+                if settings2.UserAgent(&mut raw).is_ok() {
+                    let agent = own_user_agent(&take_pwstr(raw));
+                    let _ = settings2.SetUserAgent(&HSTRING::from(&agent));
+                    set_client_hints(&webview, &agent);
+                }
             }
         }
         if webview.cast::<ICoreWebView2_28>().is_ok() {
@@ -803,6 +903,11 @@ fn setup(
                 let mut raw = PWSTR::null();
                 if args.Uri(&mut raw).is_ok() {
                     let url = take_pwstr(raw);
+                    // Halaman internal Edge (`edge://...`) tidak bisa dibuka.
+                    if url.starts_with("edge:") {
+                        let _ = args.SetCancel(true);
+                        return Ok(());
+                    }
                     match crate::filter::check_navigation(&url) {
                         crate::filter::Decision::Allow => {
                             crate::prompts::reset(id);
@@ -1022,6 +1127,8 @@ unsafe fn add_prompts(id: BrowserId, webview: &ICoreWebView2, controller: &ICore
         let _ = webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(PRINT_HOOK), &done);
         let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
         let _ = webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(crate::passwords::CAPTURE_HOOK), &done);
+        let _ = webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(crate::adstubs::NO_CHROME_PROMO), &done);
+        let _ = webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(crate::adstubs::WEB_STORE_GUARD), &done);
         let host = controller.clone();
         let handler = WebMessageReceivedEventHandler::create(Box::new(move |sender, args| {
             let (Some(webview), Some(args)) = (sender, args) else { return Ok(()) };

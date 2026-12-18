@@ -41,6 +41,7 @@ fn main() {
         .set("FileDescription", "Mini Browser")
         .set("CompanyName", "Andi Arsal Nur")
         .set("LegalCopyright", "Andi Arsal Nur")
+        .set("Comments", "Developer: Andi Arsal Nur")
         .set("OriginalFilename", "mini-browser.exe")
         .compile()
         .expect("gagal menanamkan ikon");

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use cef::*;
 
 pub use crate::engine_types::*;
-use crate::adstubs::{COSMETIC_CSS, COSMETIC_LOADER, COSMETIC_URL, Kind, stub_for};
+use crate::adstubs::{COSMETIC_CSS, COSMETIC_LOADER, COSMETIC_URL, Kind, NO_CHROME_PROMO, WEB_STORE_GUARD, stub_for};
 use crate::i18n::{t, tf};
 use crate::linux_prompts as prompts;
 use crate::linux_x11 as x11;
@@ -407,6 +407,8 @@ wrap_load_handler! {
         fn on_load_start(&self, browser: Option<&mut cef::Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
             let Some(frame) = frame else { return };
             frame.execute_java_script(Some(&CefString::from(COSMETIC_LOADER)), None, 0);
+            frame.execute_java_script(Some(&CefString::from(NO_CHROME_PROMO)), None, 0);
+            frame.execute_java_script(Some(&CefString::from(WEB_STORE_GUARD)), None, 0);
             if frame.is_main() == 0 {
                 return;
             }
@@ -1129,6 +1131,10 @@ pub fn initialize(init: &Init) -> Result<(), String> {
         // Sandbox Chromium aktif: memakai user namespace, atau `chrome-sandbox` (SUID) di
         // folder aplikasi pada sistem yang membatasinya.
         no_sandbox: 0,
+        // Identitas yang dilihat situs: Chromium, dengan nama aplikasi ini.
+        user_agent_product: CefString::from(
+            format!("Chrome/{}.0.0.0 MiniBrowser/{}", sys::CHROME_VERSION_MAJOR, env!("CARGO_PKG_VERSION")).as_str(),
+        ),
         remote_debugging_port: i32::from(port),
         root_cache_path: folder.clone(),
         cache_path: if init.persist { folder } else { CefString::default() },
