@@ -19,7 +19,7 @@ use winit::window::Window;
 
 use crate::bookmarks::Bookmarks;
 use crate::downloads::Downloads;
-use crate::engine::{self, Browser as WebBrowser, BrowserId, Event, Page, Shortcut};
+use crate::engine::{self, Browser as WebBrowser, BrowserId, Event, MediaItem, Page, Shortcut};
 use crate::history::History;
 use crate::i18n;
 use crate::neterror::{self, Connectivity, LoadError};
@@ -40,6 +40,10 @@ pub struct Tab {
     last_used: Cell<Instant>,
     /// Letak terakhir jendelanya, agar tidak dipindahkan tanpa perlu.
     placed: Cell<Option<(i32, i32, i32, i32, bool)>>,
+    /// Tombol unduh di halaman pernah diklik; tombol toolbar tampil walau tanpa temuan.
+    media_asked: Cell<bool>,
+    /// Daftar media perlu dibuka pada gambar berikutnya.
+    media_open: Cell<bool>,
 }
 
 impl Tab {
@@ -53,10 +57,13 @@ impl Tab {
             asleep: RefCell::new(None),
             last_used: Cell::new(Instant::now()),
             placed: Cell::new(None),
+            media_asked: Cell::new(false),
+            media_open: Cell::new(false),
         })
     }
 
     fn attach(&self, browser: WebBrowser) {
+        self.media_asked.set(false);
         self.id.set(browser.identifier());
         *self.asleep.borrow_mut() = None;
         *self.browser.borrow_mut() = Some(browser);
@@ -644,6 +651,18 @@ impl Browser {
         self.window.request_redraw();
     }
 
+    /// Media di tab aktif: (daftarnya, pernah diminta, perlu dibuka sekarang).
+    pub fn media(&self) -> (Vec<MediaItem>, bool, bool) {
+        let Some((_, browser)) = self.find_target() else { return Default::default() };
+        let Some(tab) = self.active_tab() else { return Default::default() };
+        (engine::media(browser.identifier()), tab.media_asked.get(), tab.media_open.replace(false))
+    }
+
+    pub fn download_media(&self, item: MediaItem) {
+        let title = self.active_tab().and_then(|tab| tab.page_title()).unwrap_or_default();
+        engine::download_media(item, &title);
+    }
+
     pub fn download_url(&self, url: &Url) {
         let browser = self.active_browser().or_else(|| {
             // Tanpa tab web, pakai satu browser yang ada.
@@ -1012,6 +1031,7 @@ impl Browser {
                 Event::Changed(_) => (),
                 Event::LoadStarted(id, url) => {
                     if let Some(tab) = self.find(id) {
+                        tab.media_asked.set(false);
                         *tab.error.borrow_mut() = None;
                         let mut progress = tab.progress.borrow_mut();
                         if progress.as_ref().is_none_or(Progress::is_finishing) {
@@ -1091,6 +1111,12 @@ impl Browser {
                     focused |= self.active_tab().is_some_and(|tab| tab.id.get() == id);
                 },
                 Event::Download(event) => self.downloads.apply(event),
+                Event::MediaRequested(id) => {
+                    if let Some(tab) = self.find(id) {
+                        tab.media_asked.set(true);
+                        tab.media_open.set(true);
+                    }
+                },
             }
         self.window.request_redraw();
         (shortcut, focused)

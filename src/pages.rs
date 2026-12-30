@@ -360,6 +360,9 @@ fn security(ui: &mut Ui, browser: &Browser, forms: &mut Forms) {
     ui.checkbox(&mut settings.safe_browsing, t("shield.toggle"));
     ui.label(RichText::new(t("security.threat.hint")).color(Color32::GRAY));
 
+    #[cfg(windows)]
+    vpn(ui, &mut settings);
+
     heading(ui, t("security.sites.title"));
     ui.radio_value(&mut settings.site_mode, SiteMode::All, t("security.sites.all"));
     ui.radio_value(&mut settings.site_mode, SiteMode::Blocklist, t("security.sites.block"));
@@ -410,6 +413,26 @@ fn security(ui: &mut Ui, browser: &Browser, forms: &mut Forms) {
     }
 
     browser.apply_settings(settings);
+}
+
+#[cfg(windows)]
+fn vpn(ui: &mut Ui, settings: &mut crate::settings::Settings) {
+    heading(ui, t("security.vpn.title"));
+    let installed = crate::vpn::installed();
+    // Tetap bisa dimatikan walau WARP sudah dicopot.
+    ui.add_enabled(installed || settings.vpn, egui::Checkbox::new(&mut settings.vpn, t("security.vpn.enable")));
+    ui.label(RichText::new(t("security.vpn.hint")).color(Color32::GRAY));
+    if !installed {
+        ui.label(t("security.vpn.missing"));
+        ui.hyperlink("https://one.one.one.one/");
+        return;
+    }
+    let session = crate::vpn::session();
+    if settings.vpn != session.is_some() {
+        ui.label(t("security.vpn.restart"));
+    } else if let Some(connected) = session {
+        ui.label(t(if connected { "security.vpn.active" } else { "security.vpn.failed" }));
+    }
 }
 
 fn passwords(ui: &mut Ui, forms: &mut Forms) {
@@ -637,6 +660,9 @@ pub fn download_item(ui: &mut Ui, item: &Download) {
         },
         State::Failed => {
             ui.colored_label(Color32::LIGHT_RED, tf("downloads.failed", t("downloads.incomplete")));
+        },
+        State::Unsupported => {
+            ui.colored_label(Color32::LIGHT_RED, t("media.unavailable"));
         },
     }
 }

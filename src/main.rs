@@ -38,6 +38,7 @@ mod sysmenu;
 mod fonts;
 mod glwin;
 mod history;
+mod media;
 mod i18n;
 mod icon;
 mod globe;
@@ -57,6 +58,8 @@ mod progress;
 mod settings;
 mod titlebar_ui;
 mod ui;
+#[cfg(windows)]
+mod vpn;
 
 use std::error::Error;
 use std::path::PathBuf;
@@ -831,6 +834,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             Signal::Events => Wake::Events,
         });
     });
+    // Sebelum mesin web dimulai: proxy VPN harus sudah siap saat halaman pertama dimuat.
+    #[cfg(windows)]
+    vpn::start(settings.vpn);
     let started = engine::initialize(&engine::Init {
         profile: folder.clone(),
         persist,
@@ -841,6 +847,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
     if let Err(error) = started {
         report_engine_failure(&error);
+        #[cfg(windows)]
+        vpn::restore();
         return Err(format!("Mesin web gagal dimulai: {error}").into());
     }
     let mut app = App {
@@ -855,6 +863,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let result = event_loop.run_app(&mut app);
     engine::shutdown_engine();
+    // Hanya jendela utama (pemegang profil) yang mengembalikan mode WARP.
+    #[cfg(windows)]
+    if profile.is_some() {
+        vpn::restore();
+    }
 
     if !persist {
         let _ = std::fs::remove_dir_all(&folder);

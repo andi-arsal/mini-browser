@@ -1,11 +1,19 @@
-// Mengganti nama "Microsoft Edge" pada DevTools yang menempel menjadi nama aplikasi ini.
+// Mengganti nama "Microsoft Edge" pada DevTools yang menempel menjadi "WebView2".
 (() => {
   const rules = [
-    [/Microsoft Edge DevTools/g, 'Mini Browser DevTools'],
-    [/Microsoft Edge/g, 'Mini Browser'],
+    [/Microsoft Edge DevTools/g, 'WebView2 DevTools'],
+    [/Microsoft Edge/g, 'WebView2'],
   ];
-  // Tab "Welcome" ditutup begitu muncul (sekali saja). Dicari berkala karena tombol
-  // tutupnya baru dibuat setelah tab-nya ada, di dalam shadow DOM.
+  // Tab "Welcome" dicegah sebelum DevTools membaca pengaturannya. Harus diulang setiap
+  // kali: port DevTools acak, jadi localStorage-nya selalu kosong.
+  try {
+    localStorage.setItem('help.show-release-note', 'false');
+    const tabs = JSON.parse(localStorage.getItem('closeable-tabs') || '{}');
+    tabs.welcome = false;
+    localStorage.setItem('closeable-tabs', JSON.stringify(tabs));
+  } catch {}
+  // Cadangan bila tab itu tetap terbuka: ditutup begitu muncul (sekali saja). Dicari
+  // berkala karena tombol tutupnya baru dibuat setelah tab-nya ada, di dalam shadow DOM.
   const findWelcomeButton = (root) => {
     for (const el of root.querySelectorAll('*')) {
       if (el.shadowRoot) {

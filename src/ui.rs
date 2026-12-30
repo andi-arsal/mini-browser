@@ -257,6 +257,7 @@ impl Ui {
                         speedtest_button(ui, &mut actions);
                         menu(ui, &mut actions);
                         password_button(ui, browser);
+                        media_button(ui, browser);
                         if let Some(url) = browser.bookmarkable_url() {
                             let saved = browser.bookmarks.borrow().contains(url.as_str());
                             let (star, hint) = if saved {
@@ -615,6 +616,50 @@ fn password_button(ui: &mut egui::Ui, browser: &Browser) {
             }
         }
     });
+}
+
+/// Video dan audio halaman ini yang bisa diunduh.
+fn media_button(ui: &mut egui::Ui, browser: &Browser) {
+    let (items, asked, open) = browser.media();
+    if items.is_empty() && !asked {
+        return;
+    }
+    let button = ui.button("📥").on_hover_text(t("media.title"));
+    let set = if open {
+        Some(egui::SetOpenCommand::Bool(true))
+    } else {
+        button.clicked().then_some(egui::SetOpenCommand::Toggle)
+    };
+    egui::Popup::menu(&button).open_memory(set).show(|ui| {
+        ui.set_min_width(300.0);
+        ui.label(RichText::new(t("media.title")).strong());
+        ui.separator();
+        if items.is_empty() {
+            ui.add(egui::Label::new(t("media.unavailable")).wrap());
+        }
+        egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+            for item in items {
+                if ui.button(media_label(&item)).on_hover_text(&item.url).clicked() {
+                    browser.download_media(item);
+                }
+            }
+        });
+    });
+}
+
+/// Contoh: `🎬 MP4 · 12,3 MB · film.mp4`.
+fn media_label(item: &crate::engine::MediaItem) -> String {
+    let icon = match item.kind {
+        crate::engine::MediaKind::Video => "🎬",
+        crate::engine::MediaKind::Audio => "🎵",
+    };
+    let kind = if item.playlist { "HLS".to_owned() } else { item.extension.to_uppercase() };
+    let path = item.url.split(['?', '#']).next().unwrap_or_default();
+    let mut name: String = path.rsplit('/').next().unwrap_or_default().chars().take(32).collect();
+    if item.size > 0 {
+        name = format!("{:.1} MB · {name}", item.size as f64 / 1_048_576.0);
+    }
+    format!("{icon} {kind} · {name}")
 }
 
 /// Peringatan bila alamat halaman ini meniru situs yang kata sandinya tersimpan.

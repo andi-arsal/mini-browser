@@ -50,12 +50,35 @@ pub enum Shortcut {
     Inspect,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MediaKind {
+    Video,
+    Audio,
+}
+
+/// Media yang diminta halaman dan bisa diunduh (lihat `media.rs`).
+#[derive(Clone, Debug)]
+pub struct MediaItem {
+    pub url: String,
+    pub kind: MediaKind,
+    /// Aliran HLS yang harus dirangkai.
+    pub playlist: bool,
+    pub extension: &'static str,
+    /// 0 bila tidak diketahui.
+    pub size: u64,
+    pub referer: String,
+    pub agent: String,
+    pub cookie: String,
+}
+
 pub enum DownloadEvent {
     Begin { id: u32, url: String, path: PathBuf },
     Progress { id: u32, received: i64, total: i64 },
     Done(u32),
     Cancelled(u32),
     Failed(u32),
+    /// Media terenkripsi atau siaran langsung.
+    Unsupported(u32),
 }
 
 pub enum Event {
@@ -71,6 +94,8 @@ pub enum Event {
     Shortcut(BrowserId, Shortcut),
     Fullscreen(BrowserId, bool),
     Focused(BrowserId),
+    /// Tombol unduh di atas video atau audio diklik.
+    MediaRequested(BrowserId),
     Download(DownloadEvent),
     /// Navigasi dibatalkan oleh penyaring (`url`, alasan).
     Blocked(BrowserId, String, crate::filter::Block),
@@ -93,6 +118,7 @@ impl Event {
             | Event::Shortcut(id, _)
             | Event::Fullscreen(id, _)
             | Event::Focused(id)
+            | Event::MediaRequested(id)
             | Event::Blocked(id, _, _)
             | Event::Redirect(id, _)
             | Event::DevToolsTarget(id, _) => Some(*id),

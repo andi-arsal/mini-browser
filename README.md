@@ -103,6 +103,12 @@ Indonesia, sisanya masih Inggris.
   dewasa. Hanya halaman utama yang diperiksa; gambar dan skrip dari domain lain tetap
   dimuat agar situs yang diizinkan tampil utuh.
 
+- **VPN Cloudflare (Windows):** halaman web lewat Cloudflare WARP, memakai aplikasi WARP
+  yang harus sudah terpasang. WARP dipindah ke mode proxy lokal (port 40000) selama browser
+  terbuka dan dikembalikan saat ditutup; berlaku setelah aplikasi dibuka ulang. Permintaan
+  milik aplikasi sendiri (mis. saran pencarian, speedtest) tidak lewat VPN. Logika ada di
+  `src/vpn.rs`.
+
 Semuanya default mati. Daftar domain tertanam di exe (`assets/ads.z`, `assets/adult.z`,
 terkompresi zlib) dan tidak diperbarui otomatis. Logika ada di `src/filter.rs`.
 

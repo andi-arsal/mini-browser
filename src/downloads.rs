@@ -22,6 +22,7 @@ pub enum State {
     Done,
     Cancelled,
     Failed,
+    Unsupported,
 }
 
 pub struct Download {
@@ -113,6 +114,7 @@ impl Downloads {
             DownloadEvent::Done(id) => self.finish(find(id), State::Done),
             DownloadEvent::Cancelled(id) => self.finish(find(id), State::Cancelled),
             DownloadEvent::Failed(id) => self.finish(find(id), State::Failed),
+            DownloadEvent::Unsupported(id) => self.finish(find(id), State::Unsupported),
         }
     }
 

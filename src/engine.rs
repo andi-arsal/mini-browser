@@ -27,6 +27,7 @@ use webview2_com::{
     IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler,
     NavigationStartingEventHandler, NewWindowRequestedEventHandler, SourceChangedEventHandler,
     StateChangedEventHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
+    WebResourceResponseReceivedEventHandler, WebResourceResponseViewGetContentCompletedHandler,
     take_pwstr,
 };
 use windows::Win32::Foundation::{E_POINTER, HWND};
@@ -79,6 +80,8 @@ struct State {
     /// Kegagalan memuat yang ditahan sebentar: navigasi yang berubah menjadi unduhan
     /// juga dilaporkan gagal, padahal bukan.
     held: Vec<(std::time::Instant, BrowserId, String, String)>,
+    /// Media yang diminta halaman tiap tab, dan alamat anak daftar putar yang disembunyikan.
+    media: HashMap<BrowserId, (Vec<MediaItem>, Vec<String>)>,
 }
 
 /// Berapa lama kegagalan "koneksi dibatalkan" ditahan menunggu kemungkinan unduhan.
@@ -95,6 +98,29 @@ fn push(event: Event) {
             waker(Signal::Events);
         }
     }
+}
+
+/// Membangunkan event loop dari thread lain.
+pub fn wake() {
+    if let Some(waker) = WAKER.get() {
+        waker(Signal::Events);
+    }
+}
+
+/// Media yang bisa diunduh di tab `id`; aliran HLS didahulukan.
+pub fn media(id: BrowserId) -> Vec<MediaItem> {
+    STATE.with(|state| {
+        let state = state.borrow();
+        let Some((items, hidden)) = state.media.get(&id) else { return Vec::new() };
+        let mut items: Vec<_> = items.iter().filter(|item| !hidden.contains(&item.url)).cloned().collect();
+        items.sort_by_key(|item| !item.playlist);
+        items
+    })
+}
+
+pub fn download_media(item: MediaItem, title: &str) {
+    let folder = STATE.with(|state| state.borrow().download_dir.clone());
+    crate::media::start(item, title, folder);
 }
 
 fn with_page(id: BrowserId, change: impl FnOnce(&mut Page)) {
@@ -117,7 +143,9 @@ pub fn drain() -> Vec<Event> {
                 index += 1;
             }
         }
-        state.events.drain(..).collect()
+        let mut events: Vec<Event> = state.events.drain(..).collect();
+        events.extend(crate::media::take_events().into_iter().map(Event::Download));
+        events
     })
 }
 
@@ -127,7 +155,9 @@ pub fn page(id: BrowserId) -> Page {
 
 pub fn forget(id: BrowserId) {
     STATE.with(|state| {
-        state.borrow_mut().pages.remove(&id);
+        let mut state = state.borrow_mut();
+        state.pages.remove(&id);
+        state.media.remove(&id);
     });
 }
 
@@ -555,7 +585,7 @@ pub fn create(parent: isize, url: &str, zoom: f64) -> Option<Browser> {
     Some(browser)
 }
 
-/// Membuat WebView2 untuk DevTools yang menempel; namanya diganti memakai nama aplikasi.
+/// Membuat WebView2 untuk DevTools yang menempel; "Microsoft Edge" di dalamnya diganti "WebView2".
 pub fn create_devtools(parent: isize, url: &str) -> Option<Browser> {
     let browser = Browser::pending(Some(url), 1.0);
     browser.0.parent.set(parent);
@@ -959,6 +989,7 @@ fn setup(
                     match crate::filter::check_navigation(&url) {
                         crate::filter::Decision::Allow => {
                             crate::prompts::reset(id);
+                            STATE.with(|state| state.borrow_mut().media.remove(&id));
                             with_page(id, |page| page.loading = true);
                             push(Event::LoadStarted(id, url));
                         },
@@ -1097,6 +1128,18 @@ fn setup(
         let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
         let _ = webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(COSMETIC_LOADER), &done);
 
+        if let Ok(webview2) = webview.cast::<ICoreWebView2_2>() {
+            let handler = WebResourceResponseReceivedEventHandler::create(Box::new(move |_, args| {
+                if let Some(args) = args {
+                    on_response(id, &args);
+                }
+                Ok(())
+            }));
+            let _ = webview2.add_WebResourceResponseReceived(&handler, &mut token);
+        }
+        let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let _ = webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(media_button_script()), &done);
+
         if let Ok(webview4) = webview.cast::<ICoreWebView2_4>() {
             let handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
                 on_download_starting(id, args);
@@ -1122,11 +1165,23 @@ fn setup(
         if waiting.focus {
             let _ = controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         }
-        for script in &waiting.scripts {
-            let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
-            let _ = webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(script.as_str()), &done);
-        }
-        if let Some(url) = &waiting.url {
+        // Pendaftaran skrip bersifat asinkron: alamat baru boleh dimuat setelah skrip
+        // terakhir terdaftar, kalau tidak halaman pertama berjalan tanpa skrip itu.
+        let url = waiting.url.clone();
+        if let Some((last, rest)) = waiting.scripts.split_last() {
+            for script in rest {
+                let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
+                let _ = webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(script.as_str()), &done);
+            }
+            let target = webview.clone();
+            let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, _| {
+                if let Some(url) = &url {
+                    let _ = target.Navigate(&HSTRING::from(url.as_str()));
+                }
+                Ok(())
+            }));
+            let _ = webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(last.as_str()), &done);
+        } else if let Some(url) = &url {
             let _ = webview.Navigate(&HSTRING::from(url.as_str()));
         }
         drop(waiting);
@@ -1185,7 +1240,9 @@ unsafe fn add_prompts(id: BrowserId, webview: &ICoreWebView2, controller: &ICore
                 return Ok(());
             }
             let message = take_pwstr(raw);
-            if message == "mini:print" {
+            if message == "mini:media" {
+                push(Event::MediaRequested(id));
+            } else if message == "mini:print" {
                 crate::printing::open(owner_of(&host), webview, page(id).title);
             } else if let Some(login) = message.strip_prefix("mini:login:") {
                 let mut source = PWSTR::null();
@@ -1412,6 +1469,84 @@ fn on_new_window(opener: BrowserId, args: Option<ICoreWebView2NewWindowRequested
     }
 }
 
+// ---------------------------------------------------------------- media
+
+/// Tombol "Unduh video/audio ini" yang menempel di atas pemutar.
+fn media_button_script() -> String {
+    let labels = serde_json::json!([crate::i18n::t("media.video"), crate::i18n::t("media.audio")]);
+    include_str!("../assets/media-button.js").replace("__LABELS__", &labels.to_string())
+        .replace("__SEND__", "window.chrome?.webview?.postMessage('mini:media')")
+}
+
+/// Mencatat jawaban jaringan yang berupa video, audio, atau daftar putar.
+fn on_response(id: BrowserId, args: &ICoreWebView2WebResourceResponseReceivedEventArgs) {
+    // SAFETY: semua objek COM berasal dari callback WebView2 yang sedang berjalan.
+    unsafe {
+        let (Ok(request), Ok(response)) = (args.Request(), args.Response()) else { return };
+        let mut status = 0;
+        let _ = response.StatusCode(&mut status);
+        if status != 200 && status != 206 {
+            return;
+        }
+        let take = |get: &dyn Fn(*mut PWSTR) -> windows::core::Result<()>| {
+            let mut raw = PWSTR::null();
+            if get(&mut raw).is_ok() { take_pwstr(raw) } else { String::new() }
+        };
+        let Ok(headers) = response.Headers() else { return };
+        let answer = |name: PCWSTR| take(&|out| headers.GetHeader(name, out));
+        let url = take(&|out| request.Uri(out));
+        let size = crate::media::full_size(status, &answer(w!("Content-Length")), &answer(w!("Content-Range")));
+        let Some((kind, playlist, extension)) = crate::media::classify(&url, &answer(w!("Content-Type")), size) else {
+            return;
+        };
+        let Ok(sent) = request.Headers() else { return };
+        let sent = |name: PCWSTR| take(&|out| sent.GetHeader(name, out));
+        let item = MediaItem {
+            url: url.clone(),
+            kind,
+            playlist,
+            extension,
+            size: if playlist { 0 } else { size },
+            referer: sent(w!("Referer")),
+            agent: sent(w!("User-Agent")),
+            cookie: sent(w!("Cookie")),
+        };
+        let added = STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            let (items, _) = state.media.entry(id).or_default();
+            let fresh = items.len() < 30 && items.iter().all(|other| other.url != item.url);
+            if fresh {
+                items.push(item);
+            }
+            fresh
+        });
+        if !added {
+            return;
+        }
+        push(Event::Changed(id));
+        if !playlist {
+            return;
+        }
+        // Isi daftar putar dibaca untuk menyembunyikan daftar anaknya (tiap kualitas).
+        let done = WebResourceResponseViewGetContentCompletedHandler::create(Box::new(move |error, stream| {
+            let text = error.ok().and_then(|()| read_stream(stream.as_ref()?));
+            let (Some(text), Ok(base)) = (text, url::Url::parse(&url)) else { return Ok(()) };
+            if let Some(crate::media::Playlist::Master { children, .. }) =
+                crate::media::parse_playlist(&base, &String::from_utf8_lossy(&text))
+            {
+                STATE.with(|state| {
+                    if let Some((_, hidden)) = state.borrow_mut().media.get_mut(&id) {
+                        hidden.extend(children.into_iter().map(String::from));
+                    }
+                });
+                push(Event::Changed(id));
+            }
+            Ok(())
+        }));
+        let _ = response.GetContent(&done);
+    }
+}
+
 // ---------------------------------------------------------------- unduhan
 
 /// Berkas langsung disimpan di folder unduhan, tanpa dialog.
@@ -1509,6 +1644,9 @@ fn on_download_starting(browser: BrowserId, args: Option<ICoreWebView2DownloadSt
 }
 
 pub fn cancel_download(id: u32) {
+    if crate::media::cancel(id) {
+        return;
+    }
     let operation = STATE.with(|state| {
         let mut state = state.borrow_mut();
         let operation = state.downloads.get(&id).cloned();
@@ -1582,6 +1720,7 @@ fn free_port() -> Option<u16> {
 
 fn browser_arguments(mode: Performance) -> String {
     let mut arguments = performance_arguments(mode);
+    arguments.push_str(&crate::vpn::arguments());
     if let Some(port) = free_port() {
         DEBUG_PORT.store(port, Ordering::Relaxed);
         // Hanya loopback; asal frontend DevTools-nya sendiri diizinkan.

@@ -80,6 +80,7 @@ section { padding-top: 48px; scroll-margin-top: 8px; }
 h2 { font-size: 30px; margin: 0 0 24px; }
 h3 { font-size: 18px; margin: 0 0 8px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+#features .grid { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
 article { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
 article p { margin: 0; color: var(--weak); }
 .card { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }

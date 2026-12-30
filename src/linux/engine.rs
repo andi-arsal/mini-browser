@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -47,6 +47,77 @@ struct State {
     observers: HashMap<BrowserId, Registration>,
     /// Unduhan yang berjalan dan pegangan untuk membatalkannya.
     downloads: HashMap<u32, Option<DownloadItemCallback>>,
+    /// Media yang diminta halaman tiap tab, dan alamat anak daftar putar yang disembunyikan.
+    media: HashMap<BrowserId, (Vec<MediaItem>, Vec<String>)>,
+}
+
+/// Temuan dari thread lain, diolah di thread UI.
+enum Found {
+    Item(BrowserId, MediaItem),
+    Children(BrowserId, Vec<String>),
+}
+
+static FOUND: Mutex<Vec<Found>> = Mutex::new(Vec::new());
+
+fn report(found: Found) {
+    if let Ok(mut list) = FOUND.lock() {
+        list.push(found);
+    }
+    wake();
+}
+
+/// Membangunkan event loop dari thread lain.
+pub fn wake() {
+    if let Some(waker) = WAKER.get() {
+        waker(Signal::Events);
+    }
+}
+
+/// Memasukkan temuan ke daftar media tab yang masih hidup.
+fn collect_media() {
+    let found = FOUND.lock().map(|mut list| std::mem::take(&mut *list)).unwrap_or_default();
+    for entry in found {
+        match entry {
+            Found::Item(id, item) => {
+                let playlist = item.playlist.then(|| item.clone());
+                let added = state(|state| {
+                    if !state.live.contains_key(&id) {
+                        return false;
+                    }
+                    let (items, _) = state.media.entry(id).or_default();
+                    let fresh = items.len() < 30 && items.iter().all(|other| other.url != item.url);
+                    if fresh {
+                        items.push(item);
+                    }
+                    fresh
+                });
+                if added {
+                    push(Event::Changed(id));
+                    if let Some(item) = playlist {
+                        hide_variants(id, item);
+                    }
+                }
+            },
+            Found::Children(id, children) => {
+                state(|state| {
+                    if let Some((_, hidden)) = state.media.get_mut(&id) {
+                        hidden.extend(children);
+                    }
+                });
+                push(Event::Changed(id));
+            },
+        }
+    }
+}
+
+/// Isi daftar putar dibaca untuk menyembunyikan daftar anaknya (tiap kualitas).
+fn hide_variants(id: BrowserId, item: MediaItem) {
+    std::thread::spawn(move || {
+        let children = crate::media::children(&item);
+        if !children.is_empty() {
+            report(Found::Children(id, children));
+        }
+    });
 }
 
 static WAKER: OnceLock<Box<dyn Fn(Signal) + Send + Sync>> = OnceLock::new();
@@ -86,8 +157,11 @@ fn with_page(id: BrowserId, change: impl FnOnce(&mut Page)) {
 }
 
 pub fn drain() -> Vec<Event> {
+    collect_media();
     PENDING.store(false, Ordering::Release);
-    state(|state| state.events.drain(..).collect())
+    let mut events: Vec<Event> = state(|state| state.events.drain(..).collect());
+    events.extend(crate::media::take_events().into_iter().map(Event::Download));
+    events
 }
 
 pub fn page(id: BrowserId) -> Page {
@@ -102,6 +176,7 @@ pub fn forget(id: BrowserId) {
         state.parents.remove(&id);
         state.found.remove(&id);
         state.live.remove(&id);
+        state.media.remove(&id);
     });
     let observer = state(|state| state.observers.remove(&id));
     drop(observer);
@@ -140,6 +215,9 @@ pub fn set_download_dir(path: &Path) {
 }
 
 pub fn cancel_download(id: u32) {
+    if crate::media::cancel(id) {
+        return;
+    }
     let callback = state(|state| state.downloads.get(&id).cloned().flatten());
     if let Some(callback) = callback {
         callback.cancel();
@@ -369,6 +447,14 @@ wrap_display_handler! {
 
         fn on_console_message(&self, browser: Option<&mut cef::Browser>, _level: LogSeverity, message: Option<&CefString>, source: Option<&CefString>, _line: i32) -> i32 {
             let message = text(message);
+            // Tombol unduh di atas pemutar. Halaman bisa meniru pesannya, tetapi akibatnya
+            // hanya membuka daftar media, jadi tidak memakai awalan rahasia.
+            if message == MEDIA_MESSAGE {
+                if let Some(browser) = browser {
+                    push(Event::MediaRequested(browser.identifier()));
+                }
+                return 1;
+            }
             let Some(payload) = message
                 .strip_prefix(capture_prefix())
                 .and_then(|rest| rest.strip_prefix(" mini:login:"))
@@ -415,6 +501,7 @@ wrap_load_handler! {
             frame.execute_java_script(Some(&CefString::from(COSMETIC_LOADER)), None, 0);
             frame.execute_java_script(Some(&CefString::from(NO_CHROME_PROMO)), None, 0);
             frame.execute_java_script(Some(&CefString::from(WEB_STORE_GUARD)), None, 0);
+            frame.execute_java_script(Some(&CefString::from(media_button_script().as_str())), None, 0);
             if frame.is_main() == 0 {
                 return;
             }
@@ -564,13 +651,90 @@ wrap_find_handler! {
     }
 }
 
-// Dipanggil di thread IO: tidak boleh menyentuh `state`.
+const MEDIA_MESSAGE: &str = "mini:media";
+
+/// Tombol "Unduh video/audio ini" yang menempel di atas pemutar.
+fn media_button_script() -> String {
+    let labels = serde_json::json!([t("media.video"), t("media.audio")]);
+    include_str!("../../assets/media-button.js")
+        .replace("__LABELS__", &labels.to_string())
+        .replace("__SEND__", "console.log('mini:media')")
+}
+
+/// Mencatat jawaban jaringan yang berupa video, audio, atau daftar putar. Dipanggil di
+/// thread IO.
+fn inspect_response(id: BrowserId, request: &Request, response: &Response, cookie: String) {
+    let status = response.status();
+    if status != 200 && status != 206 {
+        return;
+    }
+    let answer = |name: &str| CefString::from(&response.header_by_name(Some(&CefString::from(name)))).to_string();
+    let url = CefString::from(&request.url()).to_string();
+    let size = crate::media::full_size(status, &answer("Content-Length"), &answer("Content-Range"));
+    let mut content_type = answer("Content-Type");
+    if content_type.is_empty() {
+        content_type = CefString::from(&response.mime_type()).to_string();
+    }
+    let Some((kind, playlist, extension)) = crate::media::classify(&url, &content_type, size) else { return };
+    let mut agent = CefString::from(&request.header_by_name(Some(&CefString::from("User-Agent")))).to_string();
+    if agent.is_empty() {
+        agent = format!(
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{}.0.0.0 MiniBrowser/{} Safari/537.36",
+            sys::CHROME_VERSION_MAJOR,
+            env!("CARGO_PKG_VERSION")
+        );
+    }
+    report(Found::Item(id, MediaItem {
+        url,
+        kind,
+        playlist,
+        extension,
+        size: if playlist { 0 } else { size },
+        referer: CefString::from(&request.referrer_url()).to_string(),
+        agent,
+        cookie,
+    }));
+}
+
+// Mengumpulkan cookie yang dikirim bersama satu permintaan, untuk dipakai saat mengunduh.
+wrap_cookie_access_filter! {
+    struct Cookies {
+        sent: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl CookieAccessFilter {
+        fn can_send_cookie(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, _request: Option<&mut Request>, cookie: Option<&Cookie>) -> i32 {
+            if let (Some(cookie), Ok(mut sent)) = (cookie, self.sent.lock()) {
+                sent.push(format!("{}={}", cookie.name, cookie.value));
+            }
+            1
+        }
+
+        fn can_save_cookie(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, _request: Option<&mut Request>, _response: Option<&mut Response>, _cookie: Option<&Cookie>) -> i32 {
+            1
+        }
+    }
+}
+
+// Dipanggil di thread IO: tidak boleh menyentuh `state`. Satu objek per permintaan.
 wrap_resource_request_handler! {
     struct Resources {
-        id: (),
+        sent: Arc<Mutex<Vec<String>>>,
     }
 
     impl ResourceRequestHandler {
+        fn cookie_access_filter(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, _request: Option<&mut Request>) -> Option<CookieAccessFilter> {
+            Some(Cookies::new(self.sent.clone()))
+        }
+
+        fn on_resource_response(&self, browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, request: Option<&mut Request>, response: Option<&mut Response>) -> i32 {
+            if let (Some(browser), Some(request), Some(response)) = (browser, request, response) {
+                let cookie = self.sent.lock().map(|sent| sent.join("; ")).unwrap_or_default();
+                inspect_response(browser.identifier(), request, response, cookie);
+            }
+            0
+        }
+
         fn on_before_resource_load(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, request: Option<&mut Request>, _callback: Option<&mut Callback>) -> ReturnValue {
             if let Some(request) = request {
                 if crate::filter::ad_block_enabled() {
@@ -665,7 +829,7 @@ wrap_request_handler! {
 
     impl RequestHandler {
         fn resource_request_handler(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, _request: Option<&mut Request>, _is_navigation: i32, _is_download: i32, _request_initiator: Option<&CefString>, _disable_default_handling: Option<&mut i32>) -> Option<ResourceRequestHandler> {
-            Some(Resources::new(()))
+            Some(Resources::new(Arc::default()))
         }
 
         fn on_before_browse(&self, browser: Option<&mut cef::Browser>, frame: Option<&mut Frame>, request: Option<&mut Request>, _user_gesture: i32, _is_redirect: i32) -> i32 {
@@ -676,6 +840,7 @@ wrap_request_handler! {
             let id = browser.identifier();
             let url = CefString::from(&request.url()).to_string();
             prompts::reset(id);
+            state(|state| state.media.remove(&id));
             match crate::filter::check_navigation(&url) {
                 crate::filter::Decision::Allow => {
                     push(Event::LoadStarted(id, url));
@@ -1077,6 +1242,21 @@ static DEBUG_PORT: AtomicU16 = AtomicU16::new(0);
 
 pub fn debug_port() -> u16 {
     DEBUG_PORT.load(Ordering::Relaxed)
+}
+
+/// Media yang bisa diunduh di tab `id`; aliran HLS didahulukan.
+pub fn media(id: BrowserId) -> Vec<MediaItem> {
+    state(|state| {
+        let Some((items, hidden)) = state.media.get(&id) else { return Vec::new() };
+        let mut items: Vec<_> = items.iter().filter(|item| !hidden.contains(&item.url)).cloned().collect();
+        items.sort_by_key(|item| !item.playlist);
+        items
+    })
+}
+
+pub fn download_media(item: MediaItem, title: &str) {
+    let folder = state(|state| state.download_dir.clone());
+    crate::media::start(item, title, folder);
 }
 
 pub fn start_download(browser: &Browser, url: &str) {
