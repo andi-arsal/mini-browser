@@ -8,8 +8,8 @@ Only the latest release receives security fixes. Please update before reporting.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 0.1.2   | :white_check_mark: |
-| < 0.1.2 | :x:                |
+| 0.1.3   | :white_check_mark: |
+| < 0.1.3 | :x:                |
 
 ## Reporting a vulnerability
 
@@ -35,7 +35,7 @@ Web pages are rendered by Chromium. On Windows this is the Microsoft Edge WebVie
 
 ## Versi yang didukung
 
-Hanya rilis terbaru (**0.1.2**) yang mendapat perbaikan keamanan. Perbarui dulu sebelum melapor.
+Hanya rilis terbaru (**0.1.3**) yang mendapat perbaikan keamanan. Perbarui dulu sebelum melapor.
 
 ## Melaporkan celah keamanan
 
