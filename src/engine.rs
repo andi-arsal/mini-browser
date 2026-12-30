@@ -1720,7 +1720,6 @@ fn free_port() -> Option<u16> {
 
 fn browser_arguments(mode: Performance) -> String {
     let mut arguments = performance_arguments(mode);
-    arguments.push_str(&crate::vpn::arguments());
     if let Some(port) = free_port() {
         DEBUG_PORT.store(port, Ordering::Relaxed);
         // Hanya loopback; asal frontend DevTools-nya sendiri diizinkan.

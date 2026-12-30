@@ -113,8 +113,9 @@ pub struct Settings {
     pub adult_filter: bool,
     /// Periksa alamat yang dibuka dengan daftar situs phishing di komputer ini.
     pub safe_browsing: bool,
-    /// Halaman web lewat VPN Cloudflare WARP (khusus Windows). Berlaku setelah restart.
-    pub vpn: bool,
+    /// Halaman web mencari alamat lewat DNS 1.1.1.1 terenkripsi (khusus Windows).
+    /// Berlaku setelah restart.
+    pub dns: bool,
     pub site_mode: SiteMode,
     pub blocked_sites: Vec<String>,
     pub allowed_sites: Vec<String>,
@@ -144,7 +145,7 @@ impl Default for Settings {
             ad_block: false,
             adult_filter: false,
             safe_browsing: true,
-            vpn: false,
+            dns: false,
             site_mode: SiteMode::default(),
             blocked_sites: Vec::new(),
             allowed_sites: Vec::new(),
