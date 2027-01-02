@@ -6,6 +6,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -373,6 +375,19 @@ namespace MiniBrowser.Setup
 			}
 			if (Directory.Exists(target)) Directory.Delete(target, true);
 			Directory.Move(fresh, target);
+			GrantAppPackages(target);
+		}
+
+		/// <summary>Syarat Microsoft untuk runtime bawaan versi 120 ke atas di Windows 10: proses
+		/// WebView2 yang terisolasi harus boleh membaca foldernya (ALL APPLICATION PACKAGES dan
+		/// ALL RESTRICTED APPLICATION PACKAGES), kalau tidak halaman web gagal tampil.</summary>
+		static void GrantAppPackages(string folder)
+		{
+			DirectorySecurity security = Directory.GetAccessControl(folder);
+			foreach (string sid in new[] { "S-1-15-2-1", "S-1-15-2-2" })
+				security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid), FileSystemRights.ReadAndExecute,
+					InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+			Directory.SetAccessControl(folder, security);
 		}
 
 		public static long PayloadBytes()

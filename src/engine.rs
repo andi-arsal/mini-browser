@@ -884,6 +884,12 @@ fn setup(
             // Kata sandi dikelola aplikasi (lihat `passwords.rs`), bukan oleh Edge.
             if let Ok(settings4) = settings.cast::<ICoreWebView2Settings4>() {
                 let _ = settings4.SetIsPasswordAutosaveEnabled(false);
+                // Isi otomatis formulir (nama, alamat) milik Edge.
+                let _ = settings4.SetIsGeneralAutofillEnabled(false);
+            }
+            // SmartScreen dimatikan (lihat juga `browser_arguments`).
+            if let Ok(settings8) = settings.cast::<ICoreWebView2Settings8>() {
+                let _ = settings8.SetIsReputationCheckingRequired(false);
             }
             // Situs mengenali Mini Browser (berbasis Chromium), bukan Edge.
             if let Ok(settings2) = settings.cast::<ICoreWebView2Settings2>() {
@@ -1720,6 +1726,9 @@ fn free_port() -> Option<u16> {
 
 fn browser_arguments(mode: Performance) -> String {
     let mut arguments = performance_arguments(mode);
+    // Menu melayang milik Edge saat teks diseleksi (halaman web dan PDF), serta SmartScreen:
+    // alamat dan unduhan tidak dikirim ke Microsoft, dan tidak diperiksa olehnya.
+    arguments.push_str(" --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
     if let Some(port) = free_port() {
         DEBUG_PORT.store(port, Ordering::Relaxed);
         // Hanya loopback; asal frontend DevTools-nya sendiri diizinkan.
@@ -1753,6 +1762,8 @@ pub fn initialize(init: &Init) -> Result<(), String> {
     unsafe {
         options.set_additional_browser_arguments(browser_arguments(init.mode));
         options.set_language(chromium_language(&init.language).to_owned());
+        // Dump crash disimpan di komputer ini saja, tidak dikirim ke Microsoft.
+        options.set_is_custom_crash_reporting_enabled(true);
     }
     let options: ICoreWebView2EnvironmentOptions = options.into();
     let folder = HSTRING::from(init.profile.to_string_lossy().as_ref());

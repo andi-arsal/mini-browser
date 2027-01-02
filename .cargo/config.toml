@@ -1,0 +1,4 @@
+# Pustaka C++ (vcruntime) ditanam ke dalam exe, agar bisa dijalankan di Windows 10
+# yang belum dipasangi Visual C++ Redistributable.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
